@@ -12,6 +12,7 @@ let paletteQuery = '';
 let dragged: number | null = null;
 let notice = '';
 let downloads = 0;
+let panelWasOpen = false;
 
 const glyph: Record<string, string> = {
   back: '<path d="m14.5 5-7 7 7 7"/>',
@@ -40,6 +41,8 @@ async function call<T>(name: string, args: Record<string, unknown> = {}): Promis
 }
 
 function render(): void {
+  const panelIsOpen = panel !== 'none';
+  if (panelIsOpen !== panelWasOpen) { panelWasOpen = panelIsOpen; void call('set_panel_open', { open: panelIsOpen }); }
   document.documentElement.dataset.theme = state.theme;
   const tab = active();
   const starred = !!tab && state.bookmarks.some(b => b.url === tab.url);
@@ -80,7 +83,7 @@ function panelContent(): string {
     ].filter(v => !q || `${v.title} ${v.detail}`.toLowerCase().includes(q)).slice(0, 12);
     return `<div class="palette-search">${icon('search', 19)}<input id="palette-input" aria-label="Search tabs, bookmarks and history" placeholder="Search tabs, bookmarks and history" value="${esc(paletteQuery)}"/></div><div class="results">${candidates.map(v => `<button class="result" data-result="${esc(v.action)}"><span><strong>${esc(v.title)}</strong><small>${esc(v.detail)}</small></span><em>${v.type}</em></button>`).join('') || '<p class="empty">No matches</p>'}</div>`;
   }
-  if (panel === 'settings') return `<header class="panel-header"><h1>Settings</h1><button class="icon-button" data-action="dismiss" aria-label="Close settings">${icon('close')}</button></header><div class="setting-row"><div><strong>Appearance</strong><p>Choose the browser chrome theme.</p></div><select id="theme" aria-label="Appearance"><option value="system" ${state.theme === 'system' ? 'selected' : ''}>System</option><option value="light" ${state.theme === 'light' ? 'selected' : ''}>Light</option><option value="dark" ${state.theme === 'dark' ? 'selected' : ''}>Dark</option></select></div><p class="settings-note">JBrowser uses DuckDuckGo for address bar searches. Website permission requests are denied by default.</p>`;
+  if (panel === 'settings') return `<header class="panel-header"><h1>Settings</h1><button class="icon-button" data-action="dismiss" aria-label="Close settings">${icon('close')}</button></header><div class="setting-row"><div><strong>Appearance</strong><p>Choose the browser chrome theme.</p></div><select id="theme" aria-label="Appearance"><option value="system" ${state.theme === 'system' ? 'selected' : ''}>System</option><option value="light" ${state.theme === 'light' ? 'selected' : ''}>Light</option><option value="dark" ${state.theme === 'dark' ? 'selected' : ''}>Dark</option></select></div><div class="setting-row"><div><strong>Browser preferences</strong><p>Save theme and bookmarks to a JSON file.</p></div><div class="settings-actions"><button data-action="export">Export</button><button data-action="import">Import</button><input id="import-file" type="file" accept="application/json,.json" hidden></div></div><p class="settings-note">JammyOS has its own configuration export in its Settings panel. JBrowser uses DuckDuckGo for address bar searches. Website permission requests are denied by default.</p>`;
   const list = panel === 'bookmarks' ? state.bookmarks : state.history;
   return `<header class="panel-header"><h1>${panel === 'bookmarks' ? 'Bookmarks' : 'History'}</h1><button class="icon-button" data-action="dismiss" aria-label="Close">${icon('close')}</button></header><div class="list">${list.slice(0, 100).map(v => `<button class="list-item" data-open="${esc(v.url)}"><strong>${esc(v.title)}</strong><small>${esc(v.url)}</small></button>`).join('') || `<p class="empty">${panel === 'bookmarks' ? 'Bookmark a page to keep it here.' : 'Pages you visit will appear here.'}</p>`}</div>`;
 }
@@ -97,6 +100,16 @@ async function handle(name: string): Promise<void> {
   else if (name === 'menu-bookmarks') { panel = 'bookmarks'; render(); }
   else if (name === 'menu-history') { panel = 'history'; render(); }
   else if (name === 'menu-settings') { panel = 'settings'; render(); }
+  else if (name === 'export') {
+    const data = await call<{ formatVersion: number; theme: string; bookmarks: Bookmark[] }>('export_preferences');
+    if (data) {
+      const blob = new Blob([JSON.stringify(data, null, 2)], { type: 'application/json' });
+      const url = URL.createObjectURL(blob);
+      const link = document.createElement('a'); link.href = url; link.download = 'JBrowser-preferences.json'; link.click();
+      setTimeout(() => URL.revokeObjectURL(url), 1000);
+    }
+  }
+  else if (name === 'import') document.querySelector<HTMLInputElement>('#import-file')?.click();
   else if (name === 'dismiss') { panel = 'none'; render(); }
 }
 
@@ -134,6 +147,17 @@ document.addEventListener('input', e => {
 });
 document.addEventListener('change', async e => {
   if ((e.target as HTMLElement).id === 'theme') await call('set_theme', { theme: (e.target as HTMLSelectElement).value });
+  if ((e.target as HTMLElement).id === 'import-file') {
+    const input = e.target as HTMLInputElement;
+    const file = input.files?.[0]; input.value = '';
+    if (!file) return;
+    if (file.size > 1_000_000) { notice = 'Settings file is too large'; render(); return; }
+    try {
+      const payload: unknown = JSON.parse(await file.text());
+      await invoke('import_preferences', { payload });
+      notice = 'Browser preferences imported'; render();
+    } catch (error) { notice = `Import failed: ${String(error)}`; render(); }
+  }
 });
 document.addEventListener('dragstart', e => {
   const tab = (e.target as HTMLElement).closest<HTMLElement>('[data-tab]');

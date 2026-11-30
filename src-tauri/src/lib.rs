@@ -1,10 +1,11 @@
 use serde::{Deserialize, Serialize};
-use std::{fs, sync::{Arc, Mutex}};
+use std::{fs, sync::{atomic::{AtomicBool, Ordering}, Arc, Mutex}};
 use tauri::{webview::{DownloadEvent, NewWindowResponse, PageLoadEvent, PermissionResponse, WebviewBuilder}, Emitter, LogicalPosition, LogicalSize, Manager, WebviewUrl, Window};
 use url::Url;
 
 const CHROME_HEIGHT: f64 = 84.0;
 const HOME: &str = "jbrowser://home";
+static PANEL_OPEN: AtomicBool = AtomicBool::new(false);
 
 #[derive(Clone, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -12,6 +13,10 @@ struct Tab { id: u64, url: String, title: String, pinned: bool, private: bool, l
 
 #[derive(Clone, Serialize, Deserialize)]
 struct Bookmark { url: String, title: String }
+
+#[derive(Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct PreferenceBundle { format_version: u32, theme: String, bookmarks: Vec<Bookmark> }
 
 #[derive(Clone, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -163,7 +168,7 @@ fn open_tab(app: &tauri::AppHandle, window: &Window, address: String, private: b
             return Err(e.to_string());
         }
     };
-    if select {
+    if select && !PANEL_OPEN.load(Ordering::Relaxed) {
         if let Some(old) = old_active { if let Some(old_view) = app.get_webview(&view_label(old)) { let _ = old_view.hide(); } }
         let _ = view.show();
     } else { let _ = view.hide(); }
@@ -301,10 +306,56 @@ fn set_theme(view: tauri::Webview, app: tauri::AppHandle, theme: String) -> Resu
     Ok(())
 }
 
+#[tauri::command]
+fn set_panel_open(view: tauri::Webview, app: tauri::AppHandle, open: bool) -> Result<(), String> {
+    chrome_only(&view)?;
+    let window = app.get_window("main").ok_or("Browser window unavailable")?;
+    let size = window.inner_size().map_err(|e| e.to_string())?.to_logical::<f64>(window.scale_factor().map_err(|e| e.to_string())?);
+    PANEL_OPEN.store(open, Ordering::Relaxed);
+    if open {
+        if let Some(id) = app.state::<State>().0.lock().map_err(|_| "Browser state unavailable")?.active {
+            if let Some(tab) = app.get_webview(&view_label(id)) { let _ = tab.hide(); }
+        }
+    }
+    view.set_size(LogicalSize::new(size.width, if open { size.height } else { CHROME_HEIGHT })).map_err(|e| e.to_string())?;
+    if !open {
+        if let Some(id) = app.state::<State>().0.lock().map_err(|_| "Browser state unavailable")?.active {
+            if let Some(tab) = app.get_webview(&view_label(id)) { let _ = tab.show(); }
+        }
+    }
+    Ok(())
+}
+
+#[tauri::command]
+fn export_preferences(view: tauri::Webview, app: tauri::AppHandle) -> Result<PreferenceBundle, String> {
+    chrome_only(&view)?;
+    let state = app.state::<State>();
+    let data = state.0.lock().map_err(|_| "Browser state unavailable")?;
+    Ok(PreferenceBundle { format_version: 1, theme: data.theme.clone(), bookmarks: data.bookmarks.clone() })
+}
+
+#[tauri::command]
+fn import_preferences(view: tauri::Webview, app: tauri::AppHandle, payload: PreferenceBundle) -> Result<(), String> {
+    chrome_only(&view)?;
+    if payload.format_version != 1 { return Err("Unsupported settings file version".into()); }
+    if !["system", "light", "dark"].contains(&payload.theme.as_str()) { return Err("Invalid theme in settings file".into()); }
+    if payload.bookmarks.len() > 5000 || payload.bookmarks.iter().any(|b| b.title.len() > 300 || b.url.len() > 2048 || !Url::parse(&b.url).is_ok_and(|u| allowed_external(&u))) {
+        return Err("Invalid bookmarks in settings file".into());
+    }
+    {
+        let state = app.state::<State>();
+        let mut data = state.0.lock().map_err(|_| "Browser state unavailable")?;
+        data.theme = payload.theme;
+        data.bookmarks = payload.bookmarks;
+    }
+    publish(&app);
+    Ok(())
+}
+
 pub fn run() {
     tauri::Builder::default()
         .manage(State(Arc::new(Mutex::new(BrowserData::default()))))
-        .invoke_handler(tauri::generate_handler![snapshot, new_tab, activate_tab, close_tab, navigate, page_action, pin_tab, move_tab, toggle_bookmark, set_theme])
+        .invoke_handler(tauri::generate_handler![snapshot, new_tab, activate_tab, close_tab, navigate, page_action, pin_tab, move_tab, toggle_bookmark, set_theme, set_panel_open, export_preferences, import_preferences])
         .setup(|app| {
             let handle = app.handle().clone();
             let mut saved = data_path(&handle).ok().and_then(|p| fs::read(p).ok()).and_then(|b| serde_json::from_slice::<BrowserData>(&b).ok()).unwrap_or_default();
@@ -326,7 +377,7 @@ pub fn run() {
                     if let Some(w) = resize_app.get_window("main") {
                         if let Ok(scale) = w.scale_factor() {
                             let logical = size.to_logical::<f64>(scale);
-                            if let Some(c) = resize_app.get_webview("chrome") { let _ = c.set_size(LogicalSize::new(logical.width, CHROME_HEIGHT)); }
+                            if let Some(c) = resize_app.get_webview("chrome") { let _ = c.set_size(LogicalSize::new(logical.width, if PANEL_OPEN.load(Ordering::Relaxed) { logical.height } else { CHROME_HEIGHT })); }
                             for view in w.webviews() {
                                 if view.label().starts_with("tab-") { let _ = view.set_size(LogicalSize::new(logical.width, (logical.height - CHROME_HEIGHT).max(1.0))); }
                             }

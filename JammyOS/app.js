@@ -2,6 +2,7 @@
   'use strict';
 
   const KEY = 'glassDesktopState';
+  const inJBrowser = location.protocol === 'tauri:' || location.hostname === 'tauri.localhost' || (location.hostname === '127.0.0.1' && location.port === '1420');
   const GRID_W = 100, GRID_H = 110, PAD = 24, BOTTOM_RESERVE = 110;
 
   const GRADIENTS = {
@@ -17,7 +18,7 @@
     settings: {
       showClock: true, showDate: true, hour24: false, seconds: false,
       bigClockColor: '#efc1b5', bigClockWeight: 250, ttyClockColor: '#c5b5e8',
-      showSearch: true, engine: 'brave',
+      showSearch: true, engine: inJBrowser ? 'ddg' : 'brave',
       accent: '#7c9cff', radius: 24, blur: 18, glass: 45, icon: 60, showLabels: true,
       bgColor: '#101820', dim: 25, bgBlur: 0
     },
@@ -82,6 +83,13 @@
     return 'https://www.google.com/s2/favicons?domain=' + encodeURIComponent(hostOf(url)) + '&sz=128';
   }
   function iconInto(parent, item, letterClass) {
+    if (inJBrowser) {
+      const letter = document.createElement('span');
+      letter.className = letterClass;
+      letter.textContent = (item.name || hostOf(item.url) || '?').trim().charAt(0);
+      parent.append(letter);
+      return;
+    }
     const img = document.createElement('img');
     img.src = faviconUrl(item.url);
     img.alt = '';
