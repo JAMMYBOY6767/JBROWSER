@@ -1,0 +1,93 @@
+/* Blue → purple system theme. Existing sizing, transparency and window states stay intact. */
+:root {--system-blue:#75a7ff;--system-purple:#b18aff;--system-gradient:linear-gradient(120deg,#75a7ff,#b18aff);--border:rgba(132,147,255,.24);}
+button:focus-visible,input:focus-visible {outline:2px solid #9b9aff;outline-offset:3px;}
+body.spotlight-open #searchForm {display:none!important;}
+.os-window,#terminal,#settings,dialog,#taskbar,.desktop-widget {border-color:#8c95ff36;box-shadow:0 22px 70px #05071566,inset 0 1px #a4a8ff10;}
+#taskbar .tb-btn:hover,#taskbar .pin:hover,button:not(.traffic):hover {background-color:#8596ff19;}
+button.primary {background:var(--system-gradient);color:#10132a;border-color:#a3a3ff50;}
+.window-sidebar button.selected,.library-tabs button.selected,.appearance-tabs button.selected {background:linear-gradient(110deg,#6e9aff24,#a27cf52a);color:#c2c9ff;}
+#terminalPrompt,.terminal-command,.terminal-banner,.eyebrow,.library-icon,#taskbar #libraryBtn {color:#afa9ff;}
+.file-glyph.text-glyph {color:#b4aeff;border-color:#a4a2ff40;}.folder-glyph {color:#8fb2ff;}
+#menu,#dockMenu {border-color:#8c95ff36;background:#13182bed;}
+#menu button:hover,#dockMenu button:hover,#dockMenu button:focus-visible {background:linear-gradient(110deg,#6e9aff20,#a27cf528);}
+#spotlightBtn {color:#9db8ff;}
+.sr-only {position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);}
+#spotlight {width:min(620px,calc(100vw - 32px));max-height:min(600px,80dvh);padding:0;border:1px solid #979aff65;border-radius:19px;background:linear-gradient(145deg,#151c32ed,#211a34ed);backdrop-filter:blur(30px);color:#e8eaff;box-shadow:0 30px 110px #030412bb,0 0 40px #7775e619;overflow:hidden;}
+#spotlight::backdrop {background:#05091b55;backdrop-filter:blur(5px);}
+.spotlight-search {display:flex;align-items:center;gap:13px;padding:19px 22px;border-bottom:1px solid #a2a3ff1c;}.spotlight-symbol {font-size:29px;color:#9cb8ff;}
+#spotlight input {width:100%;min-width:0;border:0;outline:0;background:transparent;padding:0;color:#f0eeff;font:17px system-ui;box-shadow:none;}
+#spotlight input::placeholder {color:#929cbe;}#spotlight kbd {font:10px system-ui;border:1px solid #a0a4ff28;border-radius:5px;padding:3px 6px;color:#8f9dc7;}
+.spotlight-results {padding:8px;max-height:min(420px,54dvh);overflow:auto;scrollbar-width:thin;scrollbar-color:#6266a8 transparent;}
+.spotlight-result {display:flex;gap:13px;align-items:center;padding:12px 14px;border-radius:11px;cursor:pointer;border:1px solid transparent;}
+.spotlight-result[aria-selected=true] {background:linear-gradient(100deg,#719cff26,#ad7fff26);border-color:#949bff35;}
+.result-icon {display:grid;place-items:center;width:32px;height:32px;flex:none;color:#a6b6ff;font:23px Consolas,monospace;}.result-labels {flex:1;min-width:0;}.result-labels strong {display:block;font-size:13px;font-weight:550;color:#ecebff;}.result-labels small {display:block;font-size:10px;color:#929fbe;margin-top:3px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;}.result-enter {font-size:14px;color:#9298c2;}
+.spotlight-footer {padding:12px 22px;border-top:1px solid #949bff16;color:#858fb2;font-size:10px;}.spotlight-empty {padding:20px;color:#9ea7c9;font-size:12px;}
+#taskManager {width:min(840px,calc(100vw - 28px));height:min(610px,calc(100dvh - 120px));background:linear-gradient(135deg,#151c30e8,#1c1931e8);backdrop-filter:blur(26px);}
+.task-manager-body {padding:22px;display:flex;flex-direction:column;min-height:0;flex:1;}.simulation-note {font-size:10px;line-height:1.7;color:#939fc6;margin:0 0 16px;letter-spacing:.3px;}
+.metrics-grid {display:grid;grid-template-columns:1fr 1fr;gap:14px;}.metric-card {padding:15px 16px 8px;border:1px solid #8b96ff25;border-radius:12px;background:#8996ff06;min-width:0;}.metric-heading {display:flex;justify-content:space-between;align-items:center;gap:8px;font-size:11px;color:#a6b2d4;}.metric-heading strong {font:24px Consolas,monospace;color:#acafff;}.metric-card canvas {display:block;width:100%;height:90px;margin-top:10px;}
+.process-summary {font-size:10px;color:#8b98bd;padding:18px 0 10px;}.process-scroll {overflow:auto;min-height:0;flex:1;}.process-table {width:100%;border-collapse:collapse;text-align:left;font-size:12px;}.process-table th {font-size:10px;font-weight:500;color:#8797bb;padding:10px 8px;border-bottom:1px solid #8b96ff25;}.process-table td {padding:12px 8px;border-bottom:1px solid #8b96ff13;color:#d8dcf8;}.process-table td:first-child {min-width:130px;}.process-table td:nth-child(3) {font-size:10px;color:#94a4cc;}.mono {font-family:Consolas,monospace;}.end-task {font-size:10px;white-space:nowrap;padding:6px 9px;color:#b9b2ff;border-color:#9d8aff38;background:#9a8aff0b;}
+#browScreensaver {position:fixed;inset:0;width:100vw;max-width:none;height:100dvh;max-height:none;margin:0;padding:0;overflow:hidden;border:0;border-radius:0;background:radial-gradient(ellipse at 50% 50%,#101731,#060816 75%);outline:none;}
+#browScreensaver::backdrop {background:#060816;}.saver-logo {position:absolute;top:0;left:0;font:800 clamp(40px,9vw,115px)/1.2 system-ui;letter-spacing:-.07em;padding:16px 24px;white-space:nowrap;background:var(--system-gradient);background-clip:text;-webkit-background-clip:text;color:transparent;filter:hue-rotate(var(--saver-hue,0deg)) drop-shadow(0 0 14px #877bff88) drop-shadow(0 0 35px #527eff55);will-change:transform;}.saver-hint {position:absolute;bottom:25px;left:0;width:100%;text-align:center;font-size:10px;letter-spacing:1.8px;color:#626e9a;pointer-events:none;}
+@media(max-width:540px){.task-manager-body {padding:14px;}.metrics-grid {gap:8px;}.metric-card {padding:10px;}.metric-heading {font-size:10px;}.process-table td,.process-table th {padding:10px 5px;font-size:10px;}#taskbar .tb-btn,#taskbar .pin {flex-shrink:0;}#spotlight input {font-size:14px;}}
+.focus-time {color:#a7b8ff;}.clock-palettes button:nth-child(1) {color:#9ab7ff;}.clock-palettes button:nth-child(2) {color:#baa4ff;}.clock-palettes button:nth-child(3) {color:#a3bfff;}
+#settings [data-key=accent],#settings [data-key=bigClockColor],#settings [data-key=ttyClockColor] {border-color:#969aff55;}
+
+/* Desktop polish: retain wallpaper, user transparency and existing window geometry. */
+:root {--desktop-ink:#e8eaff;--desktop-muted:#a6b2d4;--desktop-night:#101731;--desktop-ease:cubic-bezier(.2,.7,.2,1);}
+#searchForm {width:min(640px,calc(100vw - 32px));border-color:#8c95ff50;}
+#searchForm:focus-within {border-color:var(--system-blue);box-shadow:0 0 0 3px #75a7ff30,0 18px 48px #05071540;}
+#searchForm input:focus,#searchForm input:focus-visible {outline:none;box-shadow:none;}
+#searchForm .s-icon {color:var(--system-blue);}
+#taskbar .tb-btn,#taskbar .pin {transition:transform 160ms var(--desktop-ease),background-color 120ms ease;color:var(--desktop-ink);}
+#taskbar .tb-btn:focus-visible,#taskbar .pin:focus-visible {background-color:#8596ff26;outline:2px solid var(--system-blue);outline-offset:1px;}
+#desktop .icon:focus-visible {outline:2px solid var(--system-blue);outline-offset:2px;background:#8596ff19;}
+#desktop .tile {transition:transform 160ms var(--desktop-ease);}
+@media(hover:hover) and (pointer:fine) {
+  #desktop .icon:not(.dragging):hover .tile {transform:translateY(-3px);}
+  #taskbar .tb-btn:hover,#taskbar .pin:hover {background-color:#8596ff26;}
+}
+#desktop .icon:not(.dragging):active .tile {transform:scale(.96);}
+#bigTime,#tbTime {font-variant-numeric:tabular-nums;}
+#spotlight {overscroll-behavior:contain;}
+#spotlight[open] {animation:spotlight-arrive 160ms var(--desktop-ease);}
+@keyframes spotlight-arrive {from {opacity:0;transform:translateY(-8px) scale(.99);}to {opacity:1;transform:none;}}
+/* Discrete transitions keep the dialog visible for its fade, without delaying input restoration. */
+#browScreensaver,#browScreensaver::backdrop {opacity:0;transition:opacity 180ms ease,display 180ms allow-discrete,overlay 180ms allow-discrete;}
+#browScreensaver[open],#browScreensaver[open]::backdrop {opacity:1;}
+#browScreensaver:not([open]),#browScreensaver:not([open])::backdrop {pointer-events:none;}
+@starting-style {#browScreensaver[open],#browScreensaver[open]::backdrop {opacity:0;}}
+.saver-hint {font-size:12px;letter-spacing:.3px;color:var(--desktop-muted);padding:0 20px;bottom:max(25px,env(safe-area-inset-bottom));}
+@media(max-width:540px) {
+  /* Compact widgets leave the central search usable; saved desktop positions stay intact. */
+  #stickyWidget,#focusWidget {top:auto!important;bottom:96px;width:calc(50vw - 24px);height:154px;padding:12px;}
+  #stickyWidget {left:16px!important;}
+  #focusWidget {left:calc(50vw + 8px)!important;}
+  #stickyWidget textarea {height:78px;resize:none;}
+  .desktop-widget header {cursor:default;}
+  #focusWidget button {padding:6px;margin-right:3px;}
+}
+@media(prefers-reduced-motion:reduce) {
+  #desktop .tile,#taskbar .tb-btn,#taskbar .pin {transform:none!important;}
+  #browScreensaver,#browScreensaver::backdrop {transition:none!important;}
+  .saver-logo {will-change:auto;}
+}
+@media(min-width:541px) and (max-height:500px) {
+  #searchForm {left:calc(50% + 100px);width:calc(100vw - 240px);top:52%;}
+  #bigClock {left:calc(50% + 100px);top:8vh;}
+  #bigTime {font-size:64px;letter-spacing:-3px;}
+  #bigDate {margin-top:8px;}
+  #stickyWidget,#focusWidget {left:16px!important;width:180px;padding:10px;height:84px;}
+  #stickyWidget {top:116px!important;}
+  #focusWidget {top:208px!important;}
+  .desktop-widget header {margin-bottom:4px;cursor:default;}
+  #stickyWidget textarea {height:40px;resize:none;}
+  #stickyWidget small {display:none;}
+  #focusWidget .focus-time {font-size:22px;margin-bottom:4px;}
+  #focusWidget button {padding:3px 8px;}
+}
+
+/* Built-in dock icons share one tint, scale and stroke language. Website favicons keep their identity. */
+#taskbar .tb-btn,#taskbar #filesBtn,#taskbar #terminalBtn,#taskbar #libraryBtn,#taskbar #spotlightBtn,#taskbar #setBtn,#taskbar #startBtn,#taskbar #addPinBtn {color:#a7b7ff;}
+#taskbar .tb-btn:hover,#taskbar .tb-btn:focus-visible {color:#d8dfff;}
+#taskbar .tb-btn svg {width:24px;height:24px;}
+#taskbar .tb-btn svg[stroke] {stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round;}

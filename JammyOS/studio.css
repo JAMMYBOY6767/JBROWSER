@@ -1,0 +1,64 @@
+.session-window {width:min(760px,calc(100vw - 24px));height:min(550px,calc(100dvh - 120px));min-width:300px;min-height:240px;resize:both;overflow:hidden;background:transparent;backdrop-filter:none;}
+.session-window iframe {border:0;width:100%;flex:1;min-height:0;background:transparent;}
+.session-window>.window-header {background:#1b1e2be8;}
+.snap-button {padding:3px 6px!important;background:transparent;border:0;color:#aaa8c2;font-size:16px;}
+.session-window[data-snap=left],.session-window[data-snap=right] {top:8px!important;width:calc(50vw - 12px)!important;height:calc(100dvh - 116px)!important;transform:none!important;}
+.session-window[data-snap=left] {left:8px!important;}.session-window[data-snap=right] {left:calc(50vw + 4px)!important;}
+#windowTray {position:fixed;left:50%;transform:translateX(-50%);bottom:91px;z-index:35;display:flex;gap:5px;max-width:90vw;overflow:auto;scrollbar-width:thin;}
+#windowTray button {font-size:10px;padding:5px 9px;white-space:nowrap;background:#171c2bd9;border-color:#ffffff15;}
+body.app-is-fullscreen #windowTray,body.app-is-fullscreen .desktop-widget {display:none;}
+html.app-session,html.app-session body {background:transparent!important;overflow:hidden;}
+.app-session body>:not(#terminal):not(#filesWindow):not(#editorWindow):not(#utilityWindow):not(dialog):not(script) {display:none!important;}
+.app-session #terminal,.app-session #filesWindow,.app-session #editorWindow,.app-session #utilityWindow {inset:0!important;left:0!important;top:0!important;width:100%!important;max-width:none!important;height:100dvh!important;transform:none!important;border:0!important;border-radius:0!important;}
+.app-session .window-header,.app-session #terminalHeader {display:none!important;}
+.app-session[data-session=terminal] #filesWindow,.app-session[data-session=terminal] #editorWindow,.app-session[data-session=terminal] #utilityWindow {display:none!important;}
+.app-session:not([data-session=terminal]) #terminal {display:none!important;}
+.app-session #utilityWindow .library-body {padding:18px;}
+.paint-tools {display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin:14px 0;}.paint-tools button {font-size:11px;}.paint-tools input[type=range] {width:90px;}
+.paint-canvas {display:block;width:100%;height:auto;touch-action:none;border-radius:8px;cursor:crosshair;}
+.mine-grid {display:grid;grid-template-columns:repeat(9,1fr);gap:3px;max-width:430px;margin:18px auto;}.mine-grid button {aspect-ratio:1;padding:0;border-radius:5px;font:600 15px monospace;color:#c5b5e8;}.mine-grid .revealed {background:#ffffff03;border-color:transparent;}
+.tiles2048 {display:grid;grid-template-columns:repeat(4,1fr);gap:8px;max-width:400px;margin:20px auto;background:#ffffff05;padding:8px;border-radius:13px;}.tile2048 {aspect-ratio:1;display:grid;place-items:center;font:700 clamp(18px,5vw,32px) system-ui;border-radius:8px;color:#fff;}
+.pong-canvas {width:100%;height:auto;touch-action:none;border-radius:12px;margin:14px 0;}
+.studio-settings {border-top:1px solid #ffffff12;margin-top:24px;padding-top:12px;}.studio-settings h4 {font-size:17px;}
+.desktop-widget {position:fixed;z-index:4;width:230px;padding:14px;background:#181c2b80;border:1px solid #ffffff1a;border-radius:14px;backdrop-filter:blur(10px);box-shadow:0 10px 30px #0002;}
+.desktop-widget[hidden] {display:none;}.desktop-widget header {font-size:11px;font-weight:600;color:#c5b5e8;margin-bottom:12px;cursor:move;touch-action:none;}.desktop-widget textarea {width:100%;height:100px;resize:vertical;background:transparent;border:0;outline:none;color:#eee;font:13px/1.7 system-ui;user-select:text;}.desktop-widget small {font-size:9px;color:#9097b0;}.focus-time {font:30px Consolas,monospace;color:#efc1b5;margin-bottom:12px;}.desktop-widget button {font-size:11px;margin-right:5px;}
+@media(max-width:650px){.session-window[data-snap] {left:8px!important;width:calc(100vw - 16px)!important;}#windowTray {bottom:80px;}}
+/* Keep launch controls reachable above ordinary windows. */
+#taskbar {z-index:9000;}#windowTray {z-index:8999;}#menu {z-index:11000;}
+.session-window.app-fullscreen[data-snap] {inset:0!important;left:0!important;top:0!important;width:100vw!important;height:100dvh!important;}
+
+/* Game states remain legible when motion is disabled. */
+.memory-board button.matched {opacity:1;color:#d0daff;background:#75a7ff20;border-color:#91aaff66;}
+.ttt-board button.winning {color:#d6ccff;background:#b18aff24;border-color:#b18aff80;}
+.mine-grid button.revealed {color:#bdcbff;background:#75a7ff10;}
+.tile2048 {font-variant-numeric:tabular-nums;}
+/* Fit the full game to its own window, not to the browser's desktop dimensions. */
+.window-resize {position:absolute;right:0;bottom:0;width:26px;height:26px;padding:0;border:0;border-radius:8px 0 0;background:#151c32e8;color:#a7b7ff;cursor:nwse-resize;touch-action:none;z-index:5;}
+.session-window {resize:none;min-width:min(280px,calc(100vw - 24px));}
+.session-window.app-fullscreen .window-resize {display:none;}
+.app-session:is([data-session="2048"],[data-session="mines"],[data-session="snake"],[data-session="pong"],[data-session="memory"],[data-session="tictactoe"]) .library-body {padding:12px 18px 20px;}
+.app-session .library-body>h1 {font-size:24px;margin:0 0 6px;}
+.app-session .tool-description,.app-session .game-status {font-size:12px;line-height:1.4;margin:6px 0;}
+.app-session .snake-controls {margin-top:8px;}
+.app-session .snake-scores {margin-top:8px;}
+.app-session .snake-board {width:min(100%,400px,calc(100dvh - 218px));margin:8px auto;}
+.app-session .tiles2048 {width:min(100%,400px,calc(100dvh - 174px));margin:10px auto;}
+.app-session .mine-grid {width:min(100%,430px,calc(100dvh - 168px));margin:10px auto;}
+.app-session .pong-canvas {display:block;width:min(100%,calc((100dvh - 130px)*1.6));margin:8px auto;}
+.app-session .ttt-board {width:min(100%,400px,calc(100dvh - 150px));margin:10px auto;}
+.app-session .ttt-board button {height:auto;aspect-ratio:1;font-size:clamp(22px,6vh,38px);}
+.app-session .memory-board {width:min(100%,400px,calc(100dvh - 150px));margin:10px auto;}
+.app-session .memory-board button {height:auto;aspect-ratio:1;}
+.tile2048 {box-shadow:inset 0 1px #ffffff30,0 3px 8px #0003;border:1px solid #d5ddff20;}
+.tiles2048 {background:#0b112480;border:1px solid #879bff35;}
+.mine-grid button {background:linear-gradient(145deg,#38466b,#252b48);border:1px solid #8ca4ff40;box-shadow:inset 0 1px #b7c7ff26;}
+.mine-grid button.revealed {background:#10182c;box-shadow:inset 0 1px 4px #0004;border-color:#879bff18;}
+.mine-grid button.mine-hit {background:#7451b8;color:#fff;border-color:#c9a8ff;}
+.game-result {position:fixed;inset:0;z-index:50;display:grid;place-items:center;padding:20px;background:#080e20b8;backdrop-filter:blur(5px);animation:game-result-in .3s ease both;}
+.game-result-card {max-width:320px;width:100%;padding:28px;text-align:center;border:1px solid #b8a1ff70;border-radius:20px;background:linear-gradient(145deg,#253354,#302344);box-shadow:0 22px 60px #0007;}
+.game-result-card h2 {font:650 28px system-ui;letter-spacing:-.8px;color:#eef0ff;margin:0 0 12px;}
+.game-result-card p {font:14px/1.5 system-ui;color:#bfcbea;margin:0 0 22px;}
+.game-result-card button {min-height:42px;padding:10px 24px;}
+@keyframes game-result-in {from {opacity:0;}to {opacity:1;}}
+@media(prefers-reduced-motion:reduce){.game-result {animation:none;}}
+.chess-tool{width:min(900px,calc(100vw - 28px))!important;height:min(760px,calc(100dvh - 110px))!important}.chess-tool .library-body{display:flex;min-height:0;padding:0;overflow:hidden}.jammy-chess-frame{display:block;flex:1;min-width:0;width:100%;height:100%;border:0;background:#101720}

@@ -1,0 +1,46 @@
+:root{font-family:Segoe UI,Arial,sans-serif;color:#f1f0ff;background:#11152e}
+body{background:#11152e}
+button:focus-visible,.bot-setting select:focus-visible{outline-color:#f1a5df}
+.game-head h1{color:#f7f2ff;letter-spacing:-.02em}
+.scores{color:#abb8e8}.scores strong{color:#f4b8e7}
+.toolbar button,.touch button{background:#242d56;border-color:#596cac;color:#f3f1ff}
+.toolbar button:hover,.touch button:hover{background:#34437d;border-color:#b895f4}
+.status{color:#f2b6e2}.hint{color:#9eaddf}
+.chess-layout .chess-board{border-color:#343f7e;background:#343f7e;box-shadow:0 3px 0 #0b1030,0 16px 36px #05071d9c}
+.chess-layout .chess-square.light{background:#ccd5ff}
+.chess-layout .chess-square.dark{background:#7489d9}
+.chess-layout .chess-square.last.light{background:#dcd3f2}
+.chess-layout .chess-square.last.dark{background:#a38bdb}
+.chess-layout .chess-square.selected{background:#f0aee5;box-shadow:inset 0 0 0 4px #a053a6}
+.chess-layout .chess-square.checked{background:#f18ca9;box-shadow:inset 0 0 0 3px #ad487c}
+.chess-layout .chess-square:hover{box-shadow:inset 0 0 0 3px #f6c5ed}
+.chess-layout .chess-square.target:after,.chess-layout .chess-square.dark.target:after{background:#7e3eaa9c}
+.chess-layout .chess-square.capture-target:after,.chess-layout .chess-square.dark.capture-target:after{border-color:#dc78c9c9}
+.chess-layout .chess-square.annotated:before{background:#e499e177}
+.piece-svg.white{--fill:#fff9ff;--edge:#5a5b87;--detail:#aaa2cf}
+.piece-svg.black{--fill:#222951;--edge:#111633;--detail:#8798d5}
+.chess-layout .chess-square small{color:#353c76}
+.chess-layout .chess-square.dark small{color:#f3e9ff}
+.chess-panel{background:#1b2143;border-color:#465693;box-shadow:0 12px 30px #05071d99;color:#f1f0ff}
+.chess-brand{border-bottom-color:#465388;color:#f5bbeb}
+.chess-brand small{color:#a7b5eb}
+.chess-brand-mark{width:35px;height:35px;object-fit:cover;border:1px solid #b28df2;border-radius:8px;background:#a99df9}
+.player-chip{background:#252d59;border-color:#47568d}
+.player-chip.on-turn{background:#303769;border-color:#dd9fdb}
+.player-name small,.captured-pieces,.moves-heading span,.chess-tip{color:#aeb9e4}
+.computer-avatar{background:#39478f;color:#e6d7ff}.human-avatar{background:#ac9be9;color:#25214e;text-shadow:none}
+.on-turn .turn-lamp{background:#f0a8dc;box-shadow:0 0 0 3px #f0a8dc35}
+.bot-setting{color:#b9c3ed}.bot-setting select{background:#252e5a;border-color:#5967a3;color:#f4f1ff}
+.match-divider{color:#899bda}.match-divider:before,.match-divider:after,.moves-heading{border-color:#465388;background-color:transparent}
+.match-divider:before,.match-divider:after{background:#465388}
+.chess-insight,.chess-moves{background:#151b3a;border-color:#3e4c83}
+.insight-head strong,.opening-head{color:#b8c5ee}.insight-head span,.chess-insight>strong{color:#f4b8e7}
+.eval-track{background:#344476}.eval-track span{background:#e0c9fc}.eval-track i{background:#f2b8e8}
+.chess-insight small,.chess-moves p,.move-row span{color:#99aade}
+.move-row:nth-child(even){background:#242d58}.move-row strong{color:#e5eaff}.move-row strong:last-child{color:#c9d3f4}
+.overlay{background:#0c1030e8}.overlay h2{color:#f7f2ff}.overlay p{color:#b7c4ec}
+.overlay button{background:#d9a5ef;border-color:#f1b4e9;color:#271b4c}.overlay button:hover{background:#e9b9f2}
+.promotion-backdrop{background:#0b1032d6}.promotion-dialog{background:#1e2650;border-color:#9d83dd;color:#f5f0ff}
+.promotion-heading{color:#f0aee0}.promotion-heading button,.promotion-choices button{background:#293568;border-color:#6879ba;color:#f6f2ff}
+.promotion-choices button:hover,.promotion-choices button:focus-visible{background:#3a4885;border-color:#edacd9}
+.promotion-dialog p{color:#aebce7}

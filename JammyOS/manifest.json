@@ -1,0 +1,22 @@
+{
+  "manifest_version": 3,
+  "name": "JammyOS",
+  "version": "2.1.0",
+  "description": "Your browser desktop: apps, games, files, terminals, widgets and custom themes.",
+  "icons": {
+    "16": "icon16.png",
+    "48": "icon48.png",
+    "128": "icon128.png"
+  },
+  "chrome_url_overrides": {
+    "newtab": "newtab.html"
+  },
+  "background": {
+    "service_worker": "background.js"
+  },
+  "permissions": [
+    "storage",
+    "unlimitedStorage",
+    "tabs"
+  ]
+}

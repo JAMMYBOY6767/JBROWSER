@@ -1,0 +1,174 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>JammyOS</title>
+  <link rel="stylesheet" href="style.css">
+  <link rel="stylesheet" href="terminal.css">
+  <link rel="stylesheet" href="desktop.css">
+  <link rel="stylesheet" href="library.css">
+  <link rel="stylesheet" href="studio.css">
+  <link rel="stylesheet" href="startup.css">
+  <link rel="stylesheet" href="system-tools.css">
+  <link rel="stylesheet" href="playful.css">
+  <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><defs><linearGradient id='g' x1='0' y1='0' x2='1' y2='1'><stop offset='0' stop-color='%237c9cff'/><stop offset='1' stop-color='%23c58bff'/></linearGradient></defs><rect width='100' height='100' rx='28' fill='url(%23g)'/><rect x='22' y='22' width='56' height='56' rx='16' fill='white' fill-opacity='.35'/></svg>">
+</head>
+<body>
+  <div id="bg"></div>
+  <div id="dim"></div>
+
+  <!-- Big clock -->
+  <div id="bigClock">
+    <div id="bigTime">--:--</div>
+    <div id="bigDate"></div>
+  </div>
+
+  <!-- Desktop (website shortcuts) -->
+  <main id="desktop"></main>
+
+  <!-- Centre search bar -->
+  <form id="searchForm" autocomplete="off">
+    <svg class="s-icon" viewBox="0 0 24 24" aria-hidden="true">
+      <circle cx="11" cy="11" r="7" fill="none" stroke="currentColor" stroke-width="2"/>
+      <line x1="16.5" y1="16.5" x2="21" y2="21" stroke="currentColor" stroke-width="2" stroke-linecap="round"/>
+    </svg>
+    <input id="q" name="q" aria-label="Search the web" type="text" placeholder="Search the web…" spellcheck="false">
+  </form>
+
+
+
+  <!-- Taskbar -->
+  <nav id="taskbar">
+    <button id="startBtn" class="tb-btn" title="Menu" aria-label="Menu">
+      <svg viewBox="0 0 24 24" width="22" height="22"><path fill="currentColor" d="M4 4h7v7H4V4Zm9 0h7v7h-7V4ZM4 13h7v7H4v-7Zm9 0h7v7h-7v-7Z"/></svg>
+    </button>
+    <span class="sep"></span>
+    <div id="pins"></div>
+    <button id="addPinBtn" class="tb-btn small" title="Add pin" aria-label="Add pin">+</button>
+    <span class="sep"></span>
+
+    <button id="filesBtn" class="tb-btn" title="Files" aria-label="Open Files"><svg viewBox="0 0 24 24" width="26" height="26" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round" aria-hidden="true"><path d="M3 7V5.5A1.5 1.5 0 0 1 4.5 4H9l2 3h8.5A1.5 1.5 0 0 1 21 8.5V18a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2Z"/><path d="M3 9h18"/></svg></button>
+    <button id="terminalBtn" class="tb-btn" title="Terminal (Ctrl+Alt+T)" aria-label="Terminal" aria-expanded="false" aria-controls="terminal"><svg viewBox="0 0 24 24" width="26" height="26" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m5 6 6 6-6 6M14 18h6"/></svg></button>
+    <button id="setBtn" class="tb-btn" title="Settings" aria-label="Settings">
+      <svg viewBox="0 0 24 24" width="22" height="22"><path fill="currentColor" d="M19.4 13a7.7 7.7 0 0 0 0-2l2.1-1.6a.5.5 0 0 0 .1-.6l-2-3.5a.5.5 0 0 0-.6-.2l-2.5 1a7.3 7.3 0 0 0-1.7-1l-.4-2.6a.5.5 0 0 0-.5-.4h-4a.5.5 0 0 0-.5.4l-.4 2.6a7.3 7.3 0 0 0-1.7 1l-2.5-1a.5.5 0 0 0-.6.2l-2 3.5a.5.5 0 0 0 .1.6L4.6 11a7.7 7.7 0 0 0 0 2l-2.1 1.6a.5.5 0 0 0-.1.6l2 3.5c.1.2.4.3.6.2l2.5-1c.5.4 1.1.7 1.7 1l.4 2.6c0 .2.2.4.5.4h4c.3 0 .5-.2.5-.4l.4-2.6c.6-.3 1.2-.6 1.7-1l2.5 1c.2.1.5 0 .6-.2l2-3.5a.5.5 0 0 0-.1-.6L19.4 13ZM12 15.5a3.5 3.5 0 1 1 0-7 3.5 3.5 0 0 1 0 7Z"/></svg>
+    </button>
+    <span class="sep"></span>
+    <div id="tbClock"><div id="tbTime">--:--</div><div id="tbDate"></div></div>
+  </nav>
+
+  <!-- Settings panel -->
+  <aside id="settings" hidden>
+    <header>
+      <h2>Settings</h2>
+      <button id="setClose" class="icon-btn" aria-label="Close">&times;</button>
+    </header>
+
+    <h3>Clock</h3>
+    <label class="row"><span>Big clock</span><input type="checkbox" data-key="showClock"></label>
+    <label class="row"><span>Show date</span><input type="checkbox" data-key="showDate"></label>
+    <label class="row"><span>24-hour time</span><input type="checkbox" data-key="hour24"></label>
+    <label class="row"><span>Show seconds</span><input type="checkbox" data-key="seconds"></label>
+
+    <div class="clock-style-group"><h4>Desktop clock</h4>
+    <label class="row"><span>Clock colour</span><input type="color" data-key="bigClockColor" aria-label="Big clock colour"></label>
+    <label class="row"><span>Font weight <output id="clockWeightValue">250</output></span><input type="range" min="100" max="900" step="50" data-key="bigClockWeight" aria-label="Big clock font weight"></label>
+    <h4>Terminal clock</h4>
+    <label class="row"><span>Digit colour</span><input type="color" data-key="ttyClockColor" aria-label="TTY clock colour"></label>
+    <p class="clock-style-note">Applies live to tty-clock. The -C command option overrides this colour for that run.</p>
+    <h4>Wallpaper palettes</h4><div class="clock-palettes">
+    <button type="button" data-clock-preset="#9ab7ff,#c5b5e8">Cobalt glow</button>
+    <button type="button" data-clock-preset="#c5b5e8,#9ab7ff">Moonlit lavender</button>
+    <button type="button" data-clock-preset="#aabfe6,#93c8d2">Dusk blue</button>
+    </div></div>
+    <h3>Search</h3>
+    <label class="row"><span>Search bar</span><input type="checkbox" data-key="showSearch"></label>
+    <label class="row"><span>Search engine</span>
+      <select data-key="engine">
+        <option value="brave">Brave Search</option>
+        <option value="google">Google</option>
+        <option value="ddg">DuckDuckGo</option>
+        <option value="bing">Bing</option>
+      </select>
+    </label>
+
+    <h3>Appearance</h3>
+    <label class="row"><span>Accent colour</span><input type="color" data-key="accent"></label>
+    <label class="row"><span>Taskbar roundness</span><input type="range" min="0" max="40" data-key="radius"></label>
+    <label class="row"><span>Glass blur</span><input type="range" min="0" max="40" data-key="blur"></label>
+    <label class="row"><span>Glass opacity</span><input type="range" min="10" max="90" data-key="glass"></label>
+    <label class="row"><span>Desktop icon size</span><input type="range" min="44" max="72" data-key="icon"></label>
+    <label class="row"><span>Icon labels</span><input type="checkbox" data-key="showLabels"></label>
+
+    <h3>Background</h3>
+    <div id="presets"></div>
+    <label class="row"><span>Solid colour</span><input type="color" id="bgColor"></label>
+    <div class="row">
+      <button id="uploadBtn" type="button">Upload image</button>
+      <button id="clearImgBtn" type="button">Remove image</button>
+      <input id="bgFile" type="file" accept="image/*" hidden>
+    </div>
+    <form id="bgUrlForm" class="row">
+      <input id="bgUrl" type="text" placeholder="…or paste an image URL">
+      <button type="submit">Set</button>
+    </form>
+    <label class="row"><span>Dim</span><input type="range" min="0" max="90" data-key="dim"></label>
+    <label class="row"><span>Background blur</span><input type="range" min="0" max="30" data-key="bgBlur"></label>
+
+    <h3>Data</h3>
+    <div class="row">
+      <button id="exportBtn" type="button">Export</button>
+      <button id="importBtn" type="button">Import</button>
+      <button id="resetBtn" type="button" class="danger">Reset all</button>
+      <input id="importFile" type="file" accept="application/json" hidden>
+    </div>
+  </aside>
+
+  <!-- Add / edit website dialog -->
+  <dialog id="siteDialog">
+    <form id="siteForm">
+      <h2 id="siteTitle">Add website</h2>
+      <label>Name<input id="siteName" type="text" placeholder="YouTube" autocomplete="off"></label>
+      <label>Address<input id="siteUrl" type="text" placeholder="youtube.com" autocomplete="off" required></label>
+      <p id="siteErr" class="err" hidden>Enter a valid http(s) address.</p>
+      <div class="actions">
+        <button type="button" id="siteCancel">Cancel</button>
+        <button type="submit" class="primary">Save</button>
+      </div>
+    </form>
+  </dialog>
+
+  <div id="menu" hidden></div>
+
+    <section id="terminal" role="region" aria-label="JammyOS terminal" hidden>
+    <header id="terminalHeader" class="window-header"><div class="traffic-lights"><button id="terminalClose" class="traffic close" aria-label="Close terminal" title="Close">×</button><button id="terminalMin" class="traffic minimize" aria-label="Minimize terminal" title="Minimize">−</button><button id="terminalMax" class="traffic maximize" aria-label="Maximize terminal" title="Maximize">+</button></div><strong>Terminal</strong><small>jammy — brow shell</small></header>
+    <div id="terminalBody"><div id="terminalOutput" role="log" aria-label="Terminal output" aria-live="polite"></div><canvas id="terminalMatrix" aria-label="Matrix digital rain. Press Escape to stop." hidden></canvas></div>
+    <form id="terminalForm" autocomplete="off"><label id="terminalPrompt" for="terminalInput">jammy@JammyOS:~$</label><input id="terminalInput" aria-label="Terminal command" spellcheck="false" autocapitalize="off" disabled></form>
+    <div id="terminalFooter">TAB complete · ↑↓ history · Ctrl+L clear · Ctrl+C stop</div>
+  </section>
+  <section id="filesWindow" class="os-window" aria-label="Files" hidden>
+    <header class="window-header"><div class="traffic-lights"><button class="traffic close" data-window-action="close" aria-label="Close Files">×</button><button class="traffic minimize" data-window-action="close" aria-label="Minimize Files">−</button><button class="traffic maximize" data-window-action="max" aria-label="Toggle maximize Files">+</button></div><strong>Files</strong><small>Your personal workspace</small></header>
+    <div class="files-layout"><nav class="window-sidebar"><p>FAVORITES</p><button data-folder="/home/jammy" class="selected">⌂ &nbsp; Home</button><button data-folder="/home/jammy/Documents">▤ &nbsp; Documents</button><button data-folder="/home/jammy/Notes">▧ &nbsp; Notes</button><p>WORKSPACE</p><button id="filesTerminal">&gt;_ &nbsp; Terminal</button><div class="sidebar-bottom">STORED LOCALLY<br><span>Made for your little ideas.</span></div></nav>
+    <div class="files-main"><div class="files-toolbar"><button id="filesUp" title="Parent folder" aria-label="Parent folder">↑</button><div id="filesPath"></div><input id="filesFilter" type="search" placeholder="Search this folder" aria-label="Search this folder"></div><div class="files-heading"><div><span class="eyebrow">YOUR WORKSPACE</span><h1 id="filesTitle">Home</h1></div><button id="newFolder">+ Folder</button><button id="newText" class="primary">+ Text file</button></div><div id="fileList" role="list" aria-label="Files and folders"></div><footer id="filesStatus" role="status"></footer></div></div>
+  </section>
+  <section id="editorWindow" class="os-window" aria-label="Text editor" hidden><header class="window-header"><div class="traffic-lights"><button class="traffic close" data-window-action="close" aria-label="Close editor">×</button><button class="traffic minimize" data-window-action="min" aria-label="Minimize editor">−</button><button class="traffic maximize" data-window-action="max" aria-label="Toggle maximize editor">+</button></div><strong id="editorTitle">Untitled.txt</strong><small>Text editor</small></header><div class="editor-toolbar"><span id="editorPath"></span><button id="editorDownload">Export</button><button id="editorSave" class="primary">Save changes</button></div><textarea id="fileEditor" spellcheck="false" aria-label="File contents" placeholder="Every good idea starts somewhere…"></textarea><footer id="editorStatus" role="status">Saved locally</footer></section>
+  <dialog id="fileNameDialog"><form id="fileNameForm"><span class="eyebrow">FILES</span><h2 id="fileNameTitle">New text file</h2><label>Name<input id="fileNameInput" type="text" required maxlength="100" autocomplete="off"></label><p id="fileNameError" class="err" role="alert"></p><div class="actions"><button id="fileNameCancel" type="button">Cancel</button><button class="primary" type="submit">Create</button></div></form></dialog>
+  <script src="terminal-shell.js"></script>
+  <script src="terminal.js"></script>
+  <script src="app.js"></script>
+  <script src="desktop.js"></script>
+  <script src="appearance.js"></script>
+  <script src="snake.js"></script>
+  <script src="game-motion.js"></script>
+  <script src="library.js"></script>
+  <script src="desktop-extras.js"></script>
+  <script src="studio.js"></script>
+  <script src="workspace.js"></script>
+  <script src="startup.js"></script>
+  <script src="spotlight-math.js"></script>
+  <script src="system-tools.js"></script>
+  <script src="playful-model.js"></script>
+  <script src="playful.js"></script>
+</body>
+</html>
+

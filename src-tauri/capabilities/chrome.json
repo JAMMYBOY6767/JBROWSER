@@ -1,0 +1,7 @@
+{
+  "$schema": "../gen/schemas/desktop-schema.json",
+  "identifier": "chrome",
+  "description": "Browser chrome only. No external or JammyOS WebView is privileged.",
+  "webviews": ["chrome"],
+  "permissions": ["core:default"]
+}

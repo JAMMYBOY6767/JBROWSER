@@ -1,0 +1,17 @@
+#terminal[hidden], #terminalMatrix[hidden] { display: none; }
+#terminal { position:fixed; z-index:40; left: max(12px, calc(50% - 390px)); top:12vh; width:min(780px, calc(100vw - 24px)); height:min(510px, calc(100dvh - 110px)); min-height:220px; display:flex; flex-direction:column; background:#0b1215; border:1px solid #364345; border-radius:14px; box-shadow:0 24px 100px #0009; overflow:hidden; color:#d4e4dd; user-select:text; font:14px/1.6 Consolas,'Cascadia Code',monospace; }
+#terminal.maximized { left:12px!important; top:12px!important; width:calc(100vw - 24px); height:calc(100dvh - 100px); }
+#terminalHeader { display:flex; align-items:center; gap:12px; padding:12px 16px; background:#172125; border-bottom:1px solid #2a373b; cursor:move; touch-action:none; user-select:none; }
+#terminalHeader strong { font:600 13px system-ui; flex:1; } #terminalHeader small { color:#91a39d; }
+#terminalHeader button { border:0; background:#2d3b40; color:#d4e4dd; border-radius:6px; width:28px; height:26px; cursor:pointer; }
+#terminalHeader button:hover { background:#46575c; } #terminalClose:hover { background:#a63e4a!important; }
+#terminalBody { flex:1; min-height:0; position:relative; display:flex; }
+#terminalOutput { flex:1; min-width:0; overflow:auto; padding:20px; white-space:pre-wrap; overflow-wrap:anywhere; }
+#terminalOutput > div { margin-bottom:4px; } .terminal-banner { font-size:24px; font-weight:bold; color:#79efb6; letter-spacing:-1px; } .terminal-command { color:#79efb6; margin-top:12px; } .terminal-error { color:#ff939d; }
+#terminalForm { display:flex; align-items:center; gap:10px; padding:12px 20px; border-top:1px solid #253237; }
+#terminalPrompt { color:#79efb6; white-space:nowrap; max-width:60%; overflow:hidden; text-overflow:ellipsis; }
+#terminalInput { background:transparent; border:0; outline:0; padding:0; width:100%; min-width:0; font:inherit; color:#fff; box-shadow:none; }
+#terminalMatrix { position:absolute; inset:0; width:100%; height:100%; background:#080e0c; }
+#terminalFooter { padding:0 20px 10px; font-size:11px; color:#82968c; }
+#terminalBtn { font:700 18px Consolas,monospace; color:#79efb6; } #terminalBtn[aria-expanded=true] { background:#79efb622; }
+@media(max-width:520px) { #terminalHeader small { display:none; } #terminalForm { padding:10px; gap:6px; } #terminal { font-size:12px; } }
