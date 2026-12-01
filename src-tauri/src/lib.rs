@@ -366,7 +366,7 @@ async fn navigate(view: tauri::Webview, app: tauri::AppHandle, id: u64, address:
         let tab = data.tabs.iter().find(|t| t.id == id).ok_or("Tab not found")?;
         (tab.url == HOME, tab.private)
     };
-    if is_home || target == HOME {
+    if is_home || target == HOME || target.starts_with("file:") {
         let window = app.get_window("main").ok_or("Browser window unavailable")?;
         open_tab(&app, &window, target, private, true)?;
         close_tab(view, app, id).await?;
@@ -475,8 +475,8 @@ fn window_action(view: tauri::Webview, app: tauri::AppHandle, action: String) ->
 #[tauri::command]
 fn open_default_apps(view: tauri::Webview) -> Result<(), String> {
     chrome_only(&view)?;
-    std::process::Command::new("explorer.exe")
-        .arg("ms-settings:defaultapps?registeredAppUser=JBrowser")
+    std::process::Command::new("powershell.exe")
+        .args(["-NoProfile", "-NonInteractive", "-Command", "Start-Process -FilePath 'ms-settings:defaultapps?registeredAppUser=JBrowser'"])
         .spawn().map_err(|e| e.to_string())?;
     Ok(())
 }

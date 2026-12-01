@@ -2,12 +2,24 @@
   ; Register JBrowser as an available choice. Windows owns UserChoice defaults.
   WriteRegStr HKCU "Software\Classes\JBrowser.URL" "" "JBrowser web address"
   WriteRegStr HKCU "Software\Classes\JBrowser.URL" "URL Protocol" ""
+  WriteRegStr HKCU "Software\Classes\JBrowser.URL" "AppUserModelId" "com.jammy.jbrowser"
   WriteRegStr HKCU "Software\Classes\JBrowser.URL\DefaultIcon" "" "$INSTDIR\jbrowser.exe,0"
   WriteRegStr HKCU "Software\Classes\JBrowser.URL\shell\open\command" "" "$\"$INSTDIR\jbrowser.exe$\" $\"%1$\""
+  WriteRegStr HKCU "Software\Classes\JBrowser.URL\Application" "ApplicationName" "JBrowser"
+  WriteRegStr HKCU "Software\Classes\JBrowser.URL\Application" "ApplicationDescription" "A personal browser built around JammyOS"
+  WriteRegStr HKCU "Software\Classes\JBrowser.URL\Application" "ApplicationIcon" "$INSTDIR\jbrowser.exe,0"
   WriteRegStr HKCU "Software\Classes\JBrowser.HTML" "" "JBrowser HTML document"
+  WriteRegStr HKCU "Software\Classes\JBrowser.HTML" "AppUserModelId" "com.jammy.jbrowser"
   WriteRegStr HKCU "Software\Classes\JBrowser.HTML\DefaultIcon" "" "$INSTDIR\jbrowser.exe,0"
   WriteRegStr HKCU "Software\Classes\JBrowser.HTML\shell\open\command" "" "$\"$INSTDIR\jbrowser.exe$\" $\"%1$\""
+  WriteRegStr HKCU "Software\Classes\JBrowser.HTML\Application" "ApplicationName" "JBrowser"
+  WriteRegStr HKCU "Software\Classes\JBrowser.HTML\Application" "ApplicationDescription" "A personal browser built around JammyOS"
+  WriteRegStr HKCU "Software\Classes\JBrowser.HTML\Application" "ApplicationIcon" "$INSTDIR\jbrowser.exe,0"
   WriteRegStr HKCU "Software\Classes\Applications\jbrowser.exe\shell\open\command" "" "$\"$INSTDIR\jbrowser.exe$\" $\"%1$\""
+  WriteRegStr HKCU "Software\Classes\Applications\jbrowser.exe\SupportedTypes" ".html" ""
+  WriteRegStr HKCU "Software\Classes\Applications\jbrowser.exe\SupportedTypes" ".htm" ""
+  WriteRegStr HKCU "Software\Microsoft\Windows\CurrentVersion\App Paths\jbrowser.exe" "" "$INSTDIR\jbrowser.exe"
+  WriteRegStr HKCU "Software\Microsoft\Windows\CurrentVersion\App Paths\jbrowser.exe" "Path" "$INSTDIR"
   WriteRegStr HKCU "Software\Clients\StartMenuInternet\JBrowser" "" "JBrowser"
   WriteRegStr HKCU "Software\Clients\StartMenuInternet\JBrowser\DefaultIcon" "" "$INSTDIR\jbrowser.exe,0"
   WriteRegStr HKCU "Software\Clients\StartMenuInternet\JBrowser\shell\open\command" "" "$\"$INSTDIR\jbrowser.exe$\""
@@ -19,7 +31,11 @@
   WriteRegStr HKCU "Software\Clients\StartMenuInternet\JBrowser\Capabilities\FileAssociations" ".html" "JBrowser.HTML"
   WriteRegStr HKCU "Software\Clients\StartMenuInternet\JBrowser\Capabilities\FileAssociations" ".htm" "JBrowser.HTML"
   WriteRegStr HKCU "Software\RegisteredApplications" "JBrowser" "Software\Clients\StartMenuInternet\JBrowser\Capabilities"
-  System::Call 'shell32::SHChangeNotify(i 0x08000000, i 0, p 0, p 0)'
+  WriteRegStr HKCU "Software\Classes\http\OpenWithProgids" "JBrowser.URL" ""
+  WriteRegStr HKCU "Software\Classes\https\OpenWithProgids" "JBrowser.URL" ""
+  WriteRegStr HKCU "Software\Classes\.html\OpenWithProgids" "JBrowser.HTML" ""
+  WriteRegStr HKCU "Software\Classes\.htm\OpenWithProgids" "JBrowser.HTML" ""
+  System::Call 'shell32::SHChangeNotify(i 0x08000000, i 0x1003, p 0, p 0)'
 !macroend
 
 !macro NSIS_HOOK_POSTUNINSTALL
@@ -28,5 +44,10 @@
   DeleteRegKey HKCU "Software\Classes\JBrowser.URL"
   DeleteRegKey HKCU "Software\Classes\JBrowser.HTML"
   DeleteRegKey HKCU "Software\Classes\Applications\jbrowser.exe"
-  System::Call 'shell32::SHChangeNotify(i 0x08000000, i 0, p 0, p 0)'
+  DeleteRegKey HKCU "Software\Microsoft\Windows\CurrentVersion\App Paths\jbrowser.exe"
+  DeleteRegValue HKCU "Software\Classes\http\OpenWithProgids" "JBrowser.URL"
+  DeleteRegValue HKCU "Software\Classes\https\OpenWithProgids" "JBrowser.URL"
+  DeleteRegValue HKCU "Software\Classes\.html\OpenWithProgids" "JBrowser.HTML"
+  DeleteRegValue HKCU "Software\Classes\.htm\OpenWithProgids" "JBrowser.HTML"
+  System::Call 'shell32::SHChangeNotify(i 0x08000000, i 0x1003, p 0, p 0)'
 !macroend

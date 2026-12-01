@@ -27,7 +27,7 @@ Settings → General exports/imports browser appearance and bookmarks as JSON. J
 
 ## Windows defaults
 
-The installer registers JBrowser as a candidate for HTTP, HTTPS, HTML and HTM. Settings → Default browser opens Windows Default Apps, where you choose JBrowser. JBrowser does not silently change Windows defaults. URLs and local HTML/HTM paths passed on the command line open in the existing browser instance.
+The installer writes per-user HTTP, HTTPS, HTML and HTM handler registration. Settings → Default browser opens Windows Default Apps. On the tested Windows 11 installation, JBrowser did **not** appear in the Default Apps list or HTTP chooser despite those registry entries; making it the Windows default remains unresolved. JBrowser does not silently change Windows defaults. URLs and local HTML/HTM paths passed on the command line are handled by the app's single-instance path in development; installed activation has not been verified.
 
 ## Security and current limits
 
