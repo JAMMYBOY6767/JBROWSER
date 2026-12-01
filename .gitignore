@@ -15,5 +15,6 @@ release/
 !*.env.example
 profiles/
 user-data/
+tools/MinGit/
 *.sqlite
 *.db

@@ -1,31 +1,36 @@
 # JBrowser
 
-Windows desktop browser using Tauri 2, Rust, TypeScript, Vite and the installed Microsoft WebView2 runtime. JammyOS is the home and new tab page.
+JBrowser is a personal Windows browser built with Tauri 2, Rust, TypeScript, Vite and Microsoft WebView2. The original JammyOS extension is its home and new tab screen.
 
-## Develop
+## Install and develop
 
-Requires Node.js, Rust/Cargo, Visual Studio C++ tools and WebView2 on Windows.
+Run the x64 installer in `release/`. It includes the WebView2 offline installer, so the destination PC does not need Rust, Node.js or Visual Studio. The previous V1 installer is kept in `release/backup/`.
+
+For development on Windows, install Node.js, Rust/Cargo, Visual Studio C++ tools and WebView2, then run:
 
 ```powershell
 npm install
-$env:PATH = 'C:\Users\jammy67\.cargo\bin;' + $env:PATH # only if Cargo is not on PATH
 npm run tauri dev
 ```
 
-Build the frontend with `npm run build`. Build the x64 Windows installer with `npm run tauri build -- --bundles nsis`. The installer config embeds the WebView2 offline installer for destination PCs. The built installer is in `release/JBrowser_0.1.0_x64-setup.exe`. Rust, Cargo, Node.js and Visual Studio are not required on the destination PC.
+Check the frontend with `npm run build` and Rust with `cargo check --manifest-path src-tauri/Cargo.toml`. Build the installer with `npm run tauri build -- --bundles nsis`; copy the bundle from `src-tauri/target/release/bundle/nsis/` into `release/`.
 
-## Current controls
+## Browser controls
 
-The toolbar supports tabs, drag reorder, pinning, duplication, address search, back/forward, refresh/stop and bookmarks. Right click a tab for tab actions. Ctrl+K searches tabs, bookmarks and history while the toolbar is focused. Ctrl+T, Ctrl+Shift+N, Ctrl+L, Ctrl+R, Ctrl+W, Ctrl+B and Ctrl+H work in the toolbar. JammyOS opens websites in real WebView2 tabs.
+Tabs can be reordered, pinned, duplicated and reopened after closing. Choose titlebar tabs or a vertical sidebar in Settings → Tabs and layouts. The native-style window controls, back/forward, reload/stop, address search, bookmarks, history, zoom and fullscreen work in the trusted browser chrome. JammyOS links open real WebView2 tabs.
 
-Browser metadata is stored in the Windows app data directory under `com.jammy.jbrowser/browser.json`. WebView2 stores browsing profiles separately. Private tabs are excluded from browser metadata persistence.
+Ctrl+K opens floating navigation to find tabs, bookmarks and history or enter a URL/search. The address bar can be hidden. Shortcuts currently work while browser chrome has focus; external sites keep their own keyboard input. The menu also has new private tab, reopen closed tab, bookmarks, history, zoom and fullscreen.
 
-JBrowser Settings exports and imports the browser theme and bookmarks as JSON. JammyOS has its own Export and Import controls in its Settings panel for its desktop configuration. Keep both files when moving PCs. These exports intentionally exclude cookies, passwords and authentication data. JammyOS's export can include a chosen wallpaper and desktop shortcuts, so keep the file private.
+Settings provides light, dark and Windows themes, adjustable chrome glass intensity, accent colour, density, animation, tab layout, sidebar width and four search engines. These choices persist in the Windows app data directory under `com.jammy.jbrowser/browser.json`. WebView2 browsing profiles live separately.
 
-## Security and privacy
+Settings → General exports/imports browser appearance and bookmarks as JSON. JammyOS has its own configuration export in its Settings panel. Keep both files when moving PCs. Exports exclude passwords, cookies and authentication data; JammyOS exports may contain wallpaper and shortcut data, so keep them private.
 
-Only the `chrome` WebView can invoke Rust commands. External websites cannot access app commands or navigate to local app pages. Camera, microphone, location and other new permission requests are denied. Search uses DuckDuckGo. JBrowser does not add telemetry. WebView2 and Windows may communicate with Microsoft for runtime updates, network protection or diagnostics; these are not disabled or represented as blocked. There is no ad/tracker blocker, third-party cookie policy, or HTTPS upgrade guarantee yet. Do not assume those protections are active.
+## Windows defaults
 
-JammyOS uses local letter icons for shortcuts in JBrowser to avoid contacting Google's favicon service when the home page opens. Its Chrome extension behavior remains unchanged.
+The installer registers JBrowser as a candidate for HTTP, HTTPS, HTML and HTM. Settings → Default browser opens Windows Default Apps, where you choose JBrowser. JBrowser does not silently change Windows defaults. URLs and local HTML/HTM paths passed on the command line open in the existing browser instance.
 
-See `HANDOVER.md` for unfinished work and known limitations.
+## Security and current limits
+
+Only the trusted `chrome` WebView can invoke Rust commands. JammyOS and websites cannot. Private tabs use an incognito profile and are excluded from JBrowser history and session metadata. New website permission requests are denied. Addresses without a scheme start with HTTPS. JBrowser adds no analytics or telemetry.
+
+Ad/tracker blocking, third-party cookie restrictions, per-site permission exceptions and privacy statistics are **not implemented**. The settings pages disclose these limits instead of showing inactive controls. WebView2 and Windows can make runtime, security or diagnostic connections that JBrowser does not control. Downloads use WebView2's default destination and currently report start/finish only. See `HANDOVER.md` for remaining work.

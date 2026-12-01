@@ -1,9 +1,10 @@
 # JBrowser developer notes
 
-- Root is this folder. `JammyOS/` is the original extension source inside this project; Vite copies its assets unchanged into `dist/`.
-- `src/` is the TypeScript browser toolbar. `src-tauri/src/lib.rs` owns tabs, navigation, local persistence and WebViews. Keep privileged browser commands in Rust.
-- The native `main` window hosts `chrome` plus one child WebView per tab. Only `chrome` has a Tauri capability. JammyOS and external pages have no commands. External navigation cannot reach the Tauri app origin. Keep this boundary when adding features.
-- Home WebViews use a distinct profile and intercept external navigation into browser tabs. External pages use a shared normal profile. Private tabs use an incognito profile and are excluded from session/history persistence.
-- Never grant remote origins Tauri capabilities, disable certificate validation, or inject privileged JavaScript into sites. Keep any WebView2 API access scoped to a specific external WebView.
-- Build: `npm install`, `npm run build`, `cargo check --manifest-path src-tauri/Cargo.toml`, `npm run tauri dev`, `npm run tauri build -- --bundles nsis`.
-- On this PC Cargo lives at `C:\Users\jammy67\.cargo\bin\cargo.exe` and may need its full path. Keep generated profiles, caches and installer outputs out of Git.
+- `src/main.ts` and `src/style.css` own the trusted browser chrome and settings. `src-tauri/src/lib.rs` owns tab state, navigation, persistence, WebView placement and Windows actions. `JammyOS/` is the original extension source inside this project; Vite copies its assets unchanged.
+- The native undecorated window hosts one trusted `chrome` WebView and one child WebView per tab. Only `chrome` has Tauri capabilities. JammyOS and external pages have no commands. Never grant remote origins capabilities or inject privileged JavaScript into sites.
+- Home, normal and private tabs use separate WebView2 profiles. Private tabs are incognito and excluded from JBrowser history and session persistence. New permission requests are denied. Preserve these boundaries when adding features.
+- External website navigation is limited to HTTP(S) away from the Tauri origin and loopback. Local HTML/HTM is allowed only in a tab launched for a local file. Never disable certificate validation.
+- `BrowserPreferences` is validated in Rust, stored in `browser.json`, and exported without cookies or tokens. Add a setting only with working behavior and persistence. `layout_views` controls the chrome, sidebar and page geometry.
+- `src-tauri/installer-hooks.nsh` registers HTTP, HTTPS, HTML and HTM in Windows Default Apps. It never writes UserChoice. The single-instance plugin forwards validated launch arguments to the running window.
+- Build: `npm install`, `npm run build`, `cargo check --manifest-path src-tauri/Cargo.toml`, `npm run tauri dev`, `npm run tauri build -- --bundles nsis`. Copy the NSIS bundle to `release/`. Keep the V1 installer in `release/backup/`.
+- On this PC Cargo is at `C:\Users\jammy67\.cargo\bin`. Portable Git is in ignored `tools/MinGit/`. Do not commit browsing profiles, caches, secrets, or installer binaries.
