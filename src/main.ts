@@ -139,7 +139,7 @@ function settingsContent(): string {
     case 'Keyboard shortcuts': return '<h1>Keyboard shortcuts</h1><p class="section-intro">Browser chrome shortcuts.</p><div class="shortcut-row"><span>Floating navigation</span><kbd>Ctrl K</kbd></div><div class="shortcut-row"><span>New tab</span><kbd>Ctrl T</kbd></div><div class="shortcut-row"><span>Private tab</span><kbd>Ctrl Shift N</kbd></div><div class="shortcut-row"><span>Reopen closed tab</span><kbd>Ctrl Shift T</kbd></div><div class="shortcut-row"><span>Focus address</span><kbd>Ctrl L</kbd></div><div class="shortcut-row"><span>Fullscreen</span><kbd>F11</kbd></div><p class="fine-print">Shortcuts currently work while browser chrome has focus. Web pages keep their own keyboard input.</p>';
     case 'JammyOS': return '<h1>JammyOS</h1><p class="section-intro">Your original desktop home screen.</p><div class="info-row"><strong>Home and new tabs</strong><p>JammyOS source and assets are bundled unchanged. Its links open real JBrowser tabs.</p></div><div class="info-row"><strong>Configuration</strong><p>JammyOS has its own export inside its Settings panel. Browser export does not include JammyOS local storage.</p></div>';
     case 'Default browser': return '<h1>Default browser</h1><p class="section-intro">Windows controls the final choice.</p><div class="setting-row"><span><strong>Default apps</strong><small>Open Windows settings to choose handlers for web links and HTML files.</small></span><button data-action="default-browser">Open Windows Settings</button></div><p class="fine-print">On this Windows installation, JBrowser has not yet appeared as an available default despite registration. Your existing defaults remain unchanged.</p>';
-    default: return '<h1>About JBrowser</h1><div class="about-mark"><img src="/icon128.png" alt="Original JammyOS logo"><div><strong>JBrowser</strong><span>Version 0.2.2 · Tauri 2 and WebView2</span></div></div><p class="section-intro">A personal Windows browser built around JammyOS. No JBrowser analytics or telemetry.</p><div class="info-row"><strong>Browser engine</strong><p>Microsoft WebView2. Runtime services and diagnostics are subject to Microsoft and Windows settings.</p></div>';
+    default: return '<h1>About JBrowser</h1><div class="about-mark"><img src="/icon128.png" alt="Original JammyOS logo"><div><strong>JBrowser</strong><span>Version 0.2.3 · Tauri 2 and WebView2</span></div></div><p class="section-intro">A personal Windows browser built around JammyOS. No JBrowser analytics or telemetry.</p><div class="info-row"><strong>Browser engine</strong><p>Microsoft WebView2. Runtime services and diagnostics are subject to Microsoft and Windows settings.</p></div>';
   }
 }
 function settingsMarkup(): string {
@@ -293,9 +293,9 @@ document.addEventListener('keydown', async e => {
     return;
   }
   if (e.ctrlKey && e.key.toLowerCase() === 'k') { e.preventDefault(); panel = 'palette'; paletteQuery = ''; render(); }
-  else if (e.ctrlKey && e.key.toLowerCase() === 't') { e.preventDefault(); await call('new_tab'); }
   else if (e.ctrlKey && e.shiftKey && e.key.toLowerCase() === 'n') { e.preventDefault(); await call('new_tab', { private: true }); }
   else if (e.ctrlKey && e.shiftKey && e.key.toLowerCase() === 't') { e.preventDefault(); await call('reopen_closed'); }
+  else if (e.ctrlKey && !e.shiftKey && e.key.toLowerCase() === 't') { e.preventDefault(); await call('new_tab'); }
   else if (e.ctrlKey && e.key.toLowerCase() === 'l') { e.preventDefault(); if (state.preferences.showAddress) document.querySelector<HTMLInputElement>('#address')?.select(); else { panel = 'palette'; paletteQuery = ''; render(); } }
   else if (e.ctrlKey && e.key.toLowerCase() === 'r') { e.preventDefault(); if (state.active) await call('page_action', { id: state.active, action: 'reload' }); }
   else if (e.ctrlKey && e.key.toLowerCase() === 'w') { e.preventDefault(); if (state.active) await call('close_tab', { id: state.active }); }
