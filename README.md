@@ -13,15 +13,17 @@ npm install
 npm run tauri dev
 ```
 
-Check the frontend with `npm run build` and Rust with `cargo check --manifest-path src-tauri/Cargo.toml`. Build the installer with `npm run tauri build -- --bundles nsis`; copy the bundle from `src-tauri/target/release/bundle/nsis/` into `release/`.
+Check the frontend with `npm run build` and Rust with `cargo test --manifest-path src-tauri/Cargo.toml --lib`. Build the installer with `npm run tauri build -- --bundles nsis`; copy the bundle from `src-tauri/target/release/bundle/nsis/` into `release/`.
 
 ## Browser controls
 
-Tabs can be reordered, pinned, duplicated and reopened after closing. Choose titlebar tabs or a vertical sidebar in Settings → Tabs and layouts. The native-style window controls, back/forward, reload/stop, address search, bookmarks, history, zoom and fullscreen work in the trusted browser chrome. JammyOS links open real WebView2 tabs.
+Tabs can be reordered, pinned, duplicated and reopened after closing. Pinned tabs appear as square site icons in the titlebar or at the top of the vertical sidebar; WebView2 supplies favicons where available. Choose titlebar tabs or a vertical sidebar in Settings → Tabs and layouts. F11 gives the website the whole screen, hiding tabs and the top bar; F11 or Escape restores the browser. The native-style window controls, back/forward, reload/stop, address search, bookmarks, history and zoom work in trusted chrome. JammyOS links open real WebView2 tabs.
 
-Ctrl+K opens floating navigation to find tabs, bookmarks and history or enter a URL/search. The address bar can be hidden. Shortcuts currently work while browser chrome has focus; external sites keep their own keyboard input. The menu also has new private tab, reopen closed tab, bookmarks, history, zoom and fullscreen.
+Ctrl+K opens floating navigation to find tabs, bookmarks and history or enter a URL/search. The address bar can be hidden and its native area is reclaimed. Native WebView2 accelerators handle Ctrl+T/W/Shift+T, Ctrl+Tab, Ctrl+L/K/F/J/H/D/R, F11 and Escape even when an external page has focus. Settings → Keyboard shortcuts changes supported bindings and rejects conflicts.
 
-Settings provides light, dark and Windows themes, adjustable chrome glass intensity, accent colour, density, animation, tab layout, sidebar width and four search engines. These choices persist in the Windows app data directory under `com.jammy.jbrowser/browser.json`. WebView2 browsing profiles live separately.
+The three-line browser menu reserves a narrow right area while open so the website remains visible. Its close button or Escape dismisses it.
+
+Settings provides light, dark and Windows themes, four material presets, adjustable colours, glass tint, blur, reflection, opacity, density, dimensions, font, animations, toolbar button order and visibility, tab layout, sidebar width and four search engines. Appearance changes preview live. These choices persist in the Windows app data directory under `com.jammy.jbrowser/browser.json`. WebView2 browsing profiles live separately.
 
 Settings → General exports/imports browser appearance and bookmarks as JSON. JammyOS has its own configuration export in its Settings panel. Keep both files when moving PCs. Exports exclude passwords, cookies and authentication data; JammyOS exports may contain wallpaper and shortcut data, so keep them private.
 
@@ -31,6 +33,6 @@ The installer writes per-user HTTP, HTTPS, HTML and HTM handler registration. Se
 
 ## Security and current limits
 
-Only the trusted `chrome` WebView can invoke Rust commands. JammyOS and websites cannot. Private tabs use an incognito profile and are excluded from JBrowser history and session metadata. New website permission requests are denied. Addresses without a scheme start with HTTPS. JBrowser adds no analytics or telemetry.
+Only the trusted `chrome` WebView can invoke Rust commands. JammyOS and websites cannot. Private tabs use an incognito profile and are excluded from JBrowser history and session metadata. Private permission choices are temporary. Addresses without a scheme start with HTTPS. JBrowser adds no analytics or telemetry.
 
-Ad/tracker blocking, third-party cookie restrictions, per-site permission exceptions and privacy statistics are **not implemented**. The settings pages disclose these limits instead of showing inactive controls. WebView2 and Windows can make runtime, security or diagnostic connections that JBrowser does not control. Downloads use WebView2's default destination and currently report start/finish only. See `HANDOVER.md` for remaining work.
+Network-level ad/tracker blocking uses Brave's `adblock-rust` with bundled EasyList and EasyPrivacy rules, attached to external WebView2 request interception. Statistics count actual blocked requests. Per-site exceptions and per-origin WebView2 permissions are configurable; private permissions are isolated. Downloads show progress, speed where available, cancel, and open file/folder. Cosmetic filtering and third-party cookie restrictions remain unimplemented. WebView2 and Windows can make runtime, security or diagnostic connections that JBrowser does not control. The chrome CSS material cannot blur the separate native page WebView. See `THIRD_PARTY_NOTICES.md` for licenses and `HANDOVER.md` for remaining work.
