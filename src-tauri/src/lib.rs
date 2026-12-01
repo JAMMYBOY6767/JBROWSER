@@ -524,12 +524,17 @@ fn install_downloads(view: &tauri::Webview, app: &tauri::AppHandle, tab_id: u64)
 fn view_size(window: &Window) -> Result<LogicalSize<f64>, String> {
     let size = window.inner_size().map_err(|e| e.to_string())?.to_logical::<f64>(window.scale_factor().map_err(|e| e.to_string())?);
     let sidebar = sidebar_width(window.app_handle());
-    let rail = menu_rail_width(size.width, sidebar);
+    let rail = panel_rail_width(size.width, sidebar);
     Ok(LogicalSize::new((size.width - sidebar - rail).max(1.0), (size.height - chrome_height(window.app_handle())).max(1.0)))
 }
 
-fn menu_rail_width(width: f64, sidebar: f64) -> f64 {
-    if PANEL_MODE.load(Ordering::Relaxed) == 1 { 286.0_f64.min((width - sidebar).max(0.0) * 0.42) } else { 0.0 }
+fn panel_rail_width(width: f64, sidebar: f64) -> f64 {
+    let available = (width - sidebar).max(0.0);
+    match PANEL_MODE.load(Ordering::Relaxed) {
+        1 => 286.0_f64.min(available * 0.42), // browser menu
+        3 => 430.0_f64.min(available * 0.55), // downloads
+        _ => 0.0,
+    }
 }
 
 fn chrome_height(app: &tauri::AppHandle) -> f64 {
@@ -547,7 +552,7 @@ fn layout_views(app: &tauri::AppHandle, window: &Window) -> Result<(), String> {
     let sidebar = sidebar_width(app);
     let top = chrome_height(app);
     let mode = PANEL_MODE.load(Ordering::Relaxed);
-    let rail = menu_rail_width(size.width, sidebar);
+    let rail = panel_rail_width(size.width, sidebar);
     if let Some(chrome) = app.get_webview("chrome") {
         chrome.set_size(LogicalSize::new(size.width, if mode != 0 || sidebar > 0.0 { size.height } else { top.max(1.0) })).map_err(|e| e.to_string())?;
     }
@@ -1009,12 +1014,13 @@ fn set_panel_open(view: tauri::Webview, app: tauri::AppHandle, mode: String) -> 
     let mode = match mode.as_str() {
         "none" => 0,
         "menu" => 1,
-        "palette" | "settings" | "bookmarks" | "history" | "find" | "downloads" | "site-info" => 2,
+        "downloads" => 3,
+        "palette" | "settings" | "bookmarks" | "history" | "find" | "site-info" => 2,
         _ => return Err("Invalid panel mode".into()),
     };
     PANEL_MODE.store(mode, Ordering::Relaxed);
-    // A compact menu gets its own narrow right rail, so the active page stays
-    // visible. Larger panels still require the page to hide behind trusted chrome.
+    // Compact menu and downloads panels reserve a right rail. Full-page panels
+    // hide the active page behind trusted chrome.
     layout_views(&app, &window)?;
     if let Some(id) = app.state::<State>().0.lock().map_err(|_| "Browser state unavailable")?.active {
         if let Some(tab) = app.get_webview(&view_label(id)) {
