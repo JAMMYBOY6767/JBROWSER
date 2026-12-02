@@ -16,5 +16,6 @@ release/
 profiles/
 user-data/
 tools/MinGit/
+tests/third-party/
 *.sqlite
 *.db

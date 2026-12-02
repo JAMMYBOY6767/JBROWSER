@@ -10,6 +10,10 @@ use std::os::windows::ffi::OsStrExt;
 use webview2_com::{take_pwstr, AcceleratorKeyPressedEventHandler, BytesReceivedChangedEventHandler, DownloadStartingEventHandler, FaviconChangedEventHandler, GetFaviconCompletedHandler, PermissionRequestedEventHandler, SetPermissionStateCompletedHandler, StateChangedEventHandler, WebResourceRequestedEventHandler, Microsoft::Web::WebView2::Win32::{ICoreWebView2DownloadOperation, ICoreWebView2_4, ICoreWebView2_13, ICoreWebView2_15, ICoreWebView2Profile4, COREWEBVIEW2_FAVICON_IMAGE_FORMAT_PNG, COREWEBVIEW2_DOWNLOAD_STATE, COREWEBVIEW2_DOWNLOAD_STATE_COMPLETED, COREWEBVIEW2_DOWNLOAD_STATE_INTERRUPTED, COREWEBVIEW2_KEY_EVENT_KIND, COREWEBVIEW2_KEY_EVENT_KIND_KEY_DOWN, COREWEBVIEW2_KEY_EVENT_KIND_SYSTEM_KEY_DOWN, COREWEBVIEW2_WEB_RESOURCE_CONTEXT, COREWEBVIEW2_WEB_RESOURCE_CONTEXT_ALL, COREWEBVIEW2_WEB_RESOURCE_CONTEXT_DOCUMENT, COREWEBVIEW2_WEB_RESOURCE_CONTEXT_SCRIPT, COREWEBVIEW2_WEB_RESOURCE_CONTEXT_IMAGE, COREWEBVIEW2_WEB_RESOURCE_CONTEXT_STYLESHEET, COREWEBVIEW2_WEB_RESOURCE_CONTEXT_FONT, COREWEBVIEW2_WEB_RESOURCE_CONTEXT_MEDIA, COREWEBVIEW2_WEB_RESOURCE_CONTEXT_XML_HTTP_REQUEST, COREWEBVIEW2_WEB_RESOURCE_CONTEXT_FETCH, COREWEBVIEW2_PERMISSION_KIND, COREWEBVIEW2_PERMISSION_KIND_MICROPHONE, COREWEBVIEW2_PERMISSION_KIND_CAMERA, COREWEBVIEW2_PERMISSION_KIND_GEOLOCATION, COREWEBVIEW2_PERMISSION_KIND_NOTIFICATIONS, COREWEBVIEW2_PERMISSION_KIND_CLIPBOARD_READ, COREWEBVIEW2_PERMISSION_KIND_LOCAL_FONTS, COREWEBVIEW2_PERMISSION_KIND_OTHER_SENSORS, COREWEBVIEW2_PERMISSION_KIND_MIDI_SYSTEM_EXCLUSIVE_MESSAGES, COREWEBVIEW2_PERMISSION_KIND_MULTIPLE_AUTOMATIC_DOWNLOADS, COREWEBVIEW2_PERMISSION_STATE_ALLOW, COREWEBVIEW2_PERMISSION_STATE_DENY, COREWEBVIEW2_PERMISSION_STATE_DEFAULT}};
 #[cfg(windows)]
 use windows::core::{w, Interface, PCWSTR, PWSTR};
+#[cfg(windows)]
+use webview2_com::{ProfileAddBrowserExtensionCompletedHandler, Microsoft::Web::WebView2::Win32::ICoreWebView2Profile7};
+#[cfg(windows)]
+use windows::Win32::{System::Com::{CoCreateInstance, CoTaskMemFree, CLSCTX_INPROC_SERVER}, UI::Shell::{FileOpenDialog, IFileOpenDialog, FOS_PICKFOLDERS, SIGDN_FILESYSPATH}};
 
 #[cfg(windows)]
 #[link(name = "user32")]
@@ -586,6 +590,7 @@ fn open_tab(app: &tauri::AppHandle, window: &Window, address: String, private: b
     let app_download = app.clone();
     let file_tab = address.starts_with("file:");
     let builder = WebviewBuilder::new(&label, if is_home { WebviewUrl::App("newtab.html".into()) } else { WebviewUrl::External(Url::parse("about:blank").map_err(|e| e.to_string())?) })
+        .browser_extensions_enabled(true)
         .profile_identifier(if is_home { [1; 16] } else if private { [3; 16] } else { [2; 16] })
         .incognito(private)
         .on_navigation(move |url| {
@@ -1076,6 +1081,89 @@ fn export_preferences(view: tauri::Webview, app: tauri::AppHandle) -> Result<Pre
     Ok(PreferenceBundle { format_version: 2, theme: data.theme.clone(), bookmarks: data.bookmarks.clone(), preferences: data.preferences.clone() })
 }
 
+#[cfg(windows)]
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+struct ExtensionPreview { path: String, name: String, version: String, permissions: Vec<String> }
+
+#[cfg(windows)]
+fn preview_extension(path: &std::path::Path) -> Result<ExtensionPreview, String> {
+    let canonical = path.canonicalize().map_err(|e| e.to_string())?;
+    if !canonical.is_dir() { return Err("Select an unpacked extension folder".into()); }
+    let manifest = canonical.join("manifest.json");
+    if fs::metadata(&manifest).map_err(|_| "manifest.json was not found")?.len() > 256_000 { return Err("Extension manifest is too large".into()); }
+    let json: serde_json::Value = serde_json::from_slice(&fs::read(&manifest).map_err(|e| e.to_string())?).map_err(|e| e.to_string())?;
+    if !matches!(json.get("manifest_version").and_then(|v| v.as_u64()), Some(2 | 3)) { return Err("Unsupported extension manifest version".into()); }
+    let raw_name = json.get("name").and_then(|v| v.as_str()).filter(|v| !v.is_empty()).ok_or("Extension name is missing")?;
+    let name = if let Some(key) = raw_name.strip_prefix("__MSG_").and_then(|v| v.strip_suffix("__")) {
+        let locale = json.get("default_locale").and_then(|v| v.as_str()).unwrap_or("en");
+        if key.chars().all(|c| c.is_ascii_alphanumeric() || c == '_') && locale.chars().all(|c| c.is_ascii_alphanumeric() || c == '_') {
+            let messages = canonical.join("_locales").join(locale).join("messages.json");
+            fs::read(&messages).ok().filter(|v| v.len() < 1_000_000)
+                .and_then(|v| serde_json::from_slice::<serde_json::Value>(&v).ok())
+                .and_then(|v| v.get(key).and_then(|m| m.get("message")).and_then(|m| m.as_str()).map(str::to_owned))
+                .unwrap_or_else(|| raw_name.to_owned())
+        } else { raw_name.to_owned() }
+    } else { raw_name.to_owned() };
+    let version = json.get("version").and_then(|v| v.as_str()).filter(|v| !v.is_empty()).ok_or("Extension version is missing")?.to_owned();
+    let mut permissions = Vec::new();
+    for key in ["permissions", "host_permissions", "optional_permissions", "optional_host_permissions"] {
+        if let Some(values) = json.get(key).and_then(|v| v.as_array()) {
+            for value in values.iter().filter_map(|v| v.as_str()) { permissions.push(value.to_owned()); }
+        }
+    }
+    Ok(ExtensionPreview { path: canonical.to_string_lossy().into_owned(), name, version, permissions })
+}
+
+#[cfg(windows)]
+#[tauri::command]
+fn pick_extension_folder(view: tauri::Webview) -> Result<ExtensionPreview, String> {
+    chrome_only(&view)?;
+    let dialog: IFileOpenDialog = unsafe { CoCreateInstance(&FileOpenDialog, None, CLSCTX_INPROC_SERVER) }.map_err(|e| e.to_string())?;
+    unsafe {
+        let options = dialog.GetOptions().map_err(|e| e.to_string())?;
+        dialog.SetOptions(options | FOS_PICKFOLDERS).map_err(|e| e.to_string())?;
+        dialog.Show(None).map_err(|e| e.to_string())?;
+        let item = dialog.GetResult().map_err(|e| e.to_string())?;
+        let raw = item.GetDisplayName(SIGDN_FILESYSPATH).map_err(|e| e.to_string())?;
+        let path = raw.to_string().map_err(|e| e.to_string())?;
+        CoTaskMemFree(Some(raw.0 as *const _));
+        preview_extension(std::path::Path::new(&path))
+    }
+}
+
+#[cfg(windows)]
+#[tauri::command]
+async fn load_unpacked_extension(view: tauri::Webview, app: tauri::AppHandle, path: String) -> Result<String, String> {
+    chrome_only(&view)?;
+    let preview = preview_extension(std::path::Path::new(&path))?;
+    let id = app.state::<State>().0.lock().map_err(|_| "Browser state unavailable")?.tabs.iter().find(|tab| !tab.private && tab.url != HOME).map(|tab| tab.id).ok_or("Open a normal website tab before loading an extension")?;
+    let tab = app.get_webview(&view_label(id)).ok_or("Website tab is unavailable")?;
+    let (tx, rx) = std::sync::mpsc::channel::<Result<String, String>>();
+    tab.with_webview(move |platform| {
+        let tx_init = tx.clone();
+        let result = (|| {
+            let core = unsafe { platform.controller().CoreWebView2()? };
+            let profile: ICoreWebView2Profile7 = unsafe { core.cast::<ICoreWebView2_13>()?.Profile()? }.cast()?;
+            let wide: Vec<u16> = preview.path.encode_utf16().chain(std::iter::once(0)).collect();
+            let handler = ProfileAddBrowserExtensionCompletedHandler::create(Box::new(move |result, extension| {
+                let outcome = result.map_err(|e| e.to_string()).and_then(|_| {
+                    let extension = extension.ok_or("WebView2 returned no extension".to_owned())?;
+                    let mut raw = PWSTR::null();
+                    unsafe { extension.Id(&mut raw).map_err(|e| e.to_string())?; }
+                    Ok(take_pwstr(raw))
+                });
+                let _ = tx.send(outcome);
+                Ok(())
+            }));
+            unsafe { profile.AddBrowserExtension(PCWSTR::from_raw(wide.as_ptr()), &handler) }
+        })();
+        if let Err(error) = result { let _ = tx_init.send(Err(error.to_string())); }
+    }).map_err(|e| e.to_string())?;
+    tauri::async_runtime::spawn_blocking(move || rx.recv_timeout(std::time::Duration::from_secs(20)).map_err(|e| e.to_string())?)
+        .await.map_err(|e| e.to_string())?
+}
+
 #[tauri::command]
 fn import_preferences(view: tauri::Webview, app: tauri::AppHandle, payload: PreferenceBundle) -> Result<(), String> {
     chrome_only(&view)?;
@@ -1118,7 +1206,7 @@ pub fn run() {
         .manage(FilterState(Arc::new(RwLock::new(Arc::new(load_filters())))))
         .manage(PrivatePermissions(Arc::new(Mutex::new(HashMap::new()))))
         .manage(DownloadState(Arc::new(Mutex::new(Vec::new()))))
-        .invoke_handler(tauri::generate_handler![snapshot, get_site_permissions, set_site_permission, list_downloads, download_action, update_filter_lists, new_tab, activate_tab, close_tab, reopen_closed, navigate, page_action, pin_tab, move_tab, toggle_bookmark, set_tab_zoom, toggle_fullscreen, exit_fullscreen, find_in_page, set_theme, set_preferences, set_panel_open, window_action, open_default_apps, export_preferences, import_preferences])
+        .invoke_handler(tauri::generate_handler![snapshot, get_site_permissions, set_site_permission, list_downloads, download_action, update_filter_lists, new_tab, activate_tab, close_tab, reopen_closed, navigate, page_action, pin_tab, move_tab, toggle_bookmark, set_tab_zoom, toggle_fullscreen, exit_fullscreen, find_in_page, set_theme, set_preferences, set_panel_open, window_action, open_default_apps, export_preferences, import_preferences, pick_extension_folder, load_unpacked_extension])
         .setup(|app| {
             let handle = app.handle().clone();
             let mut saved = data_path(&handle).ok().and_then(|p| fs::read(p).ok()).and_then(|b| serde_json::from_slice::<BrowserData>(&b).ok()).unwrap_or_default();
@@ -1134,6 +1222,7 @@ pub fn run() {
             }
             let window = tauri::window::WindowBuilder::new(app, "main").title("JBrowser").decorations(false).inner_size(1200.0, 800.0).min_inner_size(650.0, 450.0).build()?;
             let chrome = WebviewBuilder::new("chrome", WebviewUrl::App("index.html".into()))
+                .browser_extensions_enabled(true)
                 .profile_identifier([4; 16])
                 .on_navigation(|url| url.host_str() == Some("tauri.localhost") || url.scheme() == "tauri" || (cfg!(debug_assertions) && url.host_str() == Some("127.0.0.1") && url.port() == Some(1420)));
             window.add_child(chrome, LogicalPosition::new(0.0, 0.0), LogicalSize::new(1200.0, if sidebar_width(&handle) > 0.0 { 800.0 } else { chrome_height(&handle) }))?;

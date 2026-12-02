@@ -1,6 +1,6 @@
 [package]
 name = "jbrowser"
-version = "0.3.3"
+version = "0.3.5"
 description = "JBrowser desktop browser"
 authors = ["JBrowser"]
 edition = "2021"

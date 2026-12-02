@@ -45,10 +45,11 @@ let downloads = 0;
 let downloadItems: DownloadItem[] = [];
 let panelLayoutMode: Panel = 'none';
 let panelLayoutTask: Promise<void> = Promise.resolve();
-const sections = ['General', 'Appearance', 'Tabs and layouts', 'Privacy and security', 'Search engines', 'Website permissions', 'Productivity', 'Workspaces', 'Performance', 'Downloads', 'Keyboard shortcuts', 'JammyOS', 'Default browser', 'About'];
+const sections = ['General', 'Appearance', 'Tabs and layouts', 'Privacy and security', 'Search engines', 'Website permissions', 'Extensions', 'Productivity', 'Workspaces', 'Performance', 'Downloads', 'Keyboard shortcuts', 'JammyOS', 'Default browser', 'About'];
 const sectionTerms: Record<string, string> = {
   General: 'search preferences import export', Appearance: 'theme colour accent glass blur transparency density animation',
   'Tabs and layouts': 'tabs horizontal vertical sidebar address width', 'Privacy and security': 'private https cookies blockers history',
+  Extensions: 'load unpacked extension folder manifest permissions',
   'Search engines': 'duckduckgo brave startpage google', 'Website permissions': 'camera microphone location',
   Productivity: 'floating navigation palette reopen', Workspaces: 'tab collections', Performance: 'animation glass memory webview',
   Downloads: 'files destination progress', 'Keyboard shortcuts': 'ctrl keys hotkeys', JammyOS: 'home desktop export',
@@ -239,6 +240,7 @@ function settingsContent(): string {
       <div class="setting-row"><span><strong>Filter lists</strong><small>Bundled EasyList and EasyPrivacy; update only when requested.</small></span><button data-action="update-filters">Update now</button></div><div class="info-row"><strong>Requests blocked</strong><p>${displayBlockedRequests} requests blocked by JBrowser. Counts increase only when a WebView2 request receives a blocking response.</p></div><div class="info-row"><strong>Private tabs</strong><p>Private tabs use an isolated incognito profile and are excluded from JBrowser history and session storage.</p></div><div class="info-row"><strong>HTTPS-first address entry</strong><p>Addresses without a scheme open with HTTPS. Site-controlled redirects are handled by WebView2.</p></div><div class="info-row"><strong>Limits</strong><p>Third-party cookie controls and cosmetic filtering are not yet available. WebView2 may make runtime network requests outside JBrowser's filter path.</p></div>`;
     case 'Search engines': return `<h1>Search engines</h1><p class="section-intro">Choose where address bar searches go.</p>${settingSelect('engine','Default search engine',[['duckduckgo','DuckDuckGo'],['brave','Brave Search'],['startpage','Startpage'],['google','Google']],p.searchEngine)}`;
     case 'Website permissions': return `<h1>Website permissions</h1><p class="section-intro">Device access is blocked by default. Change an origin here or beside the address bar.</p>${Object.entries(state.permissions).map(([site, settings]) => `<div class="permission-site"><strong>${esc(site)}</strong>${permissionKinds.map(([kind, title]) => `<label><span>${title}</span><select data-permission="${kind}" data-origin="${esc(site)}" aria-label="${title} for ${esc(site)}"><option value="block" ${!settings[kind] || settings[kind] === 'block' ? 'selected' : ''}>Block</option><option value="ask" ${settings[kind] === 'ask' ? 'selected' : ''}>Ask</option><option value="allow" ${settings[kind] === 'allow' ? 'selected' : ''}>Allow</option></select></label>`).join('')}</div>`).join('') || '<p class="fine-print">No site exceptions yet. Open a site and use its information button to add one.</p>'}`;
+    case 'Extensions': return '<h1>Extensions</h1><p class="section-intro">Load a compatible unpacked Chrome extension from a local folder.</p><div class="setting-row"><span><strong>Load unpacked extension</strong><small>Select a folder containing manifest.json. JBrowser previews its requested permissions before installation.</small></span><button data-action="load-unpacked">Load Unpacked Extension</button></div><p class="fine-print">Open a normal website tab first. Extensions stay in their original folders and persist in the normal WebView2 profile. They do not run in private tabs, JammyOS or JBrowser settings. WebView2 does not provide Chrome’s extension toolbar UI.</p>';
     case 'Productivity': return '<h1>Productivity</h1><p class="section-intro">Fast access without permanent clutter.</p><div class="info-row"><strong>Floating navigation</strong><p>Press Ctrl K to search open tabs, bookmarks and history or type a web address.</p></div><div class="info-row"><strong>Recently closed tabs</strong><p>Reopen a tab from the browser menu or with Ctrl Shift T.</p></div>';
     case 'Workspaces': return '<h1>Workspaces</h1><p class="section-intro">Workspace collections are planned but not available yet.</p>';
     case 'Performance': return `<h1>Performance</h1><p class="section-intro">Keep visual effects economical.</p>${settingSelect('glass','Glass intensity',[['off','Off'],['low','Subtle'],['medium','Balanced'],['high','Strong']],p.glass)}${settingCheck('animation','Interface animation',p.animation)}<div class="info-row"><strong>WebView lifecycle</strong><p>Each open tab currently retains a WebView. Tab suspension is not available yet.</p></div>`;
@@ -246,7 +248,7 @@ function settingsContent(): string {
     case 'Keyboard shortcuts': return `<h1>Keyboard shortcuts</h1><p class="section-intro">Select a command, then press its new combination. Conflicts are rejected. Escape always closes overlays or fullscreen.</p>${shortcutLabels.map(([action, title]) => `<div class="shortcut-row"><span>${title}</span><button data-shortcut="${action}" aria-label="Change shortcut for ${title}">${capturingShortcut === action ? 'Press shortcut…' : prettyShortcut(p.shortcuts[action])}</button></div>`).join('')}<button class="shortcut-reset" data-action="reset-shortcuts">Restore defaults</button>`;
     case 'JammyOS': return '<h1>JammyOS</h1><p class="section-intro">Your original desktop home screen.</p><div class="info-row"><strong>Home and new tabs</strong><p>JammyOS source and assets are bundled unchanged. Its links open real JBrowser tabs.</p></div><div class="info-row"><strong>Configuration</strong><p>JammyOS has its own export inside its Settings panel. Browser export does not include JammyOS local storage.</p></div>';
     case 'Default browser': return '<h1>Default browser</h1><p class="section-intro">Windows controls the final choice.</p><div class="setting-row"><span><strong>Default apps</strong><small>Open Windows settings to choose handlers for web links and HTML files.</small></span><button data-action="default-browser">Open Windows Settings</button></div><p class="fine-print">On this Windows installation, JBrowser has not yet appeared as an available default despite registration. Your existing defaults remain unchanged.</p>';
-    default: return '<h1>About JBrowser</h1><div class="about-mark"><img src="/icon128.png" alt="Original JammyOS logo"><div><strong>JBrowser</strong><span>Version 0.3.3 · Tauri 2 and WebView2</span></div></div><p class="section-intro">A personal Windows browser built around JammyOS. No JBrowser analytics or telemetry.</p><div class="info-row"><strong>Browser engine</strong><p>Microsoft WebView2. Runtime services and diagnostics are subject to Microsoft and Windows settings.</p></div>';
+    default: return '<h1>About JBrowser</h1><div class="about-mark"><img src="/icon128.png" alt="Original JammyOS logo"><div><strong>JBrowser</strong><span>Version 0.3.5 · Tauri 2 and WebView2</span></div></div><p class="section-intro">A personal Windows browser built around JammyOS. No JBrowser analytics or telemetry.</p><div class="info-row"><strong>Browser engine</strong><p>Microsoft WebView2. Runtime services and diagnostics are subject to Microsoft and Windows settings.</p></div>';
   }
 }
 function settingsMarkup(): string {
@@ -290,6 +292,16 @@ async function handle(name: string): Promise<void> {
   else if (name === 'fullscreen') { panel = 'none'; render(); await panelLayoutTask; await call('toggle_fullscreen'); }
   else if (name === 'win-minimize' || name === 'win-maximize' || name === 'win-close') await call('window_action', { action: name.slice(4) });
   else if (name === 'default-browser') await call('open_default_apps');
+  else if (name === 'load-unpacked') {
+    if (!state.tabs.some(t => !t.private && t.url !== 'jbrowser://home')) { announce('Open a normal website tab first'); return; }
+    type Preview = { path: string; name: string; version: string; permissions: string[] };
+    let preview: Preview;
+    try { preview = await invoke<Preview>('pick_extension_folder'); } catch (error) { if (!String(error).includes('1223')) announce(String(error)); return; }
+    const permissions = preview.permissions.length ? preview.permissions.join('\n') : 'No manifest permissions listed';
+    if (!window.confirm(`Install ${preview.name} ${preview.version}?\n\nRequested permissions:\n${permissions}\n\nSource folder:\n${preview.path}`)) return;
+    const id = await call<string>('load_unpacked_extension', { path: preview.path });
+    if (id) announce(`${preview.name} installed (${id})`);
+  }
   else if (name === 'export') {
     const data = await call<object>('export_preferences');
     if (data) {
