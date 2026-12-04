@@ -2,7 +2,7 @@ import { invoke } from '@tauri-apps/api/core';
 import { listen } from '@tauri-apps/api/event';
 import './style.css';
 
-type Tab = { id: number; url: string; title: string; pinned: boolean; private: boolean; loading: boolean; zoom: number; favicon?: string; muted: boolean; audible: boolean; workspace: number; suspended: boolean };
+type Tab = { id: number; url: string; title: string; pinned: boolean; private: boolean; loading: boolean; zoom: number; favicon?: string; muted: boolean; audible: boolean; workspace: number; suspended: boolean; volume: number };
 type Workspace = { id: number; name: string; color: string };
 type DefaultStatus = { registered: boolean; currentExecutable: boolean; isDefault: boolean };
 type Bookmark = { url: string; title: string };
@@ -84,6 +84,8 @@ const paths: Record<string, string> = {
   more: '<circle cx="5" cy="12" r="1"/><circle cx="12" cy="12" r="1"/><circle cx="19" cy="12" r="1"/>'
   ,downloads: '<path d="M12 3v12m-4-4 4 4 4-4M4 17v3h16v-3"/>',
   speaker: '<path d="M4 9.5h3.5L12 5.5v13l-4.5-4H4z"/><path d="M15.5 9a4 4 0 0 1 0 6M18 6.5a7.5 7.5 0 0 1 0 11"/>',
+  'speaker-low': '<path d="M4 9.5h3.5L12 5.5v13l-4.5-4H4z"/><path d="M15.5 9a4 4 0 0 1 0 6"/>',
+  'speaker-off': '<path d="M4 9.5h3.5L12 5.5v13l-4.5-4H4z"/>',
   muted: '<path d="M4 9.5h3.5L12 5.5v13l-4.5-4H4z"/><path d="m16 9.5 5 5m0-5-5 5"/>',
   split: '<rect x="3" y="4.5" width="18" height="15" rx="2.5"/><path d="M12 4.5v15"/>',
   layers: '<path d="m12 3.5 9 4.5-9 4.5L3 8z"/><path d="m3 12.5 9 4.5 9-4.5"/>',
@@ -125,11 +127,53 @@ function announce(message: string): void {
   notice = message; render();
   setTimeout(() => { if (notice === message) { notice = ''; render(); } }, 3400);
 }
+/** Tab volume: what the user last chose, even before Rust echoes it back. */
+const pendingVolume = new Map<number, number>();
+const volumeSending = new Set<number>();
+let volumeHud: { id: number; until: number } | null = null;
+let wheelCarry = 0;
+function tabVolume(t: Tab): number { return pendingVolume.get(t.id) ?? t.volume ?? 100; }
+function volumeIcon(t: Tab): string { const v = tabVolume(t); return t.muted ? 'muted' : v === 0 ? 'speaker-off' : v < 50 ? 'speaker-low' : 'speaker'; }
+/** Sends at most one volume change per tab at a time; the newest value always wins. */
+async function sendVolume(id: number): Promise<void> {
+  if (volumeSending.has(id)) return;
+  volumeSending.add(id);
+  try {
+    let sent = -1;
+    while (pendingVolume.has(id) && pendingVolume.get(id) !== sent) {
+      sent = pendingVolume.get(id)!;
+      try { await invoke('set_tab_volume', { id, volume: sent }); }
+      catch (error) { pendingVolume.delete(id); announce(String(error)); break; }
+    }
+  } finally {
+    volumeSending.delete(id);
+    // The state echo clears the pending value; if it already arrived, clear it here.
+    const t = state.tabs.find(v => v.id === id);
+    if (!t || t.volume === pendingVolume.get(id)) pendingVolume.delete(id);
+    render();
+  }
+}
+function setTabVolume(t: Tab, volume: number, hud = true): void {
+  const next = Math.max(0, Math.min(100, Math.round(volume / 5) * 5));
+  if (t.muted && next > tabVolume(t)) void call('set_tab_muted', { id: t.id, muted: false });
+  pendingVolume.set(t.id, next);
+  if (hud) {
+    const until = Date.now() + 1200;
+    volumeHud = { id: t.id, until };
+    setTimeout(() => { if (volumeHud?.until === until) { volumeHud = null; render(); } }, 1250);
+  }
+  render();
+  // Pinned tiles and the compact rail have no room for the badge: use a toast there.
+  if (hud && !document.querySelector<HTMLElement>(`[data-tab="${t.id}"] .tab-volume`)?.offsetParent) announce(`${label(t)}: volume ${next}%`);
+  void sendVolume(t.id);
+}
 function tabMarkup(t: Tab): string {
   const favicon = t.favicon?.startsWith('data:image/png;base64,') && t.favicon.length < 90_000 ? `<img src="${esc(t.favicon)}" alt="">` : '';
   const mark = t.url === 'jbrowser://home' ? '<img src="/icon128.png" alt="">' : t.private ? icon('shield', 13) : t.pinned ? favicon || `<span class="tab-monogram">${esc((host(t) || label(t)).charAt(0).toUpperCase())}</span>` : t.loading ? '<span class="spinner"></span>' : favicon || '<span class="site-dot"></span>';
   const pair = splitPair();
-  const audio = t.audible || t.muted ? `<button class="tab-audio ${t.muted ? 'is-muted' : ''}" data-mute="${t.id}" aria-label="${t.muted ? 'Unmute' : 'Mute'} ${esc(label(t))}" title="${t.muted ? 'Unmute tab' : 'Mute tab'}">${icon(t.muted ? 'muted' : 'speaker', 13)}</button>` : '';
+  const level = tabVolume(t);
+  const showLevel = volumeHud?.id === t.id && volumeHud.until > Date.now();
+  const audio = t.audible || t.muted || level < 100 ? `${showLevel ? `<span class="tab-volume" aria-live="polite">${t.muted ? 'Muted' : `${level}%`}</span>` : ''}<button class="tab-audio ${t.muted ? 'is-muted' : ''}" data-mute="${t.id}" aria-label="${t.muted ? 'Unmute' : 'Mute'} ${esc(label(t))}, volume ${level}%" title="${t.muted ? 'Unmute tab' : 'Mute tab'} · Volume ${level}% · Scroll to change">${icon(volumeIcon(t), 13)}</button>` : '';
   const classes = ['tab', t.id === state.active ? 'active' : '', t.pinned ? 'pinned' : '', t.suspended ? 'suspended' : '', pair?.includes(t.id) ? 'in-split' : '', t.private ? 'private' : ''].filter(Boolean).join(' ');
   return `<div class="${classes}" role="tab" aria-selected="${t.id === state.active}" tabindex="${t.id === state.active ? 0 : -1}" draggable="true" data-tab="${t.id}" title="${esc(t.title)}${t.suspended ? ' (sleeping)' : ''}"><span class="tab-mark">${mark}</span><span class="tab-title">${esc(label(t))}</span>${audio}<button class="tab-close" data-close="${t.id}" aria-label="Close ${esc(label(t))}">${icon('close', 12)}</button></div>`;
 }
@@ -266,6 +310,7 @@ function panelMarkup(): string {
     const others = state.workspaces.filter(w => w.id !== t.workspace);
     return `<section class="popover menu-popover" aria-label="Tab actions"><header class="menu-heading"><span title="${esc(t.title)}">${esc(label(t))}</span><button data-action="dismiss" aria-label="Close tab actions">${icon('close', 13)}</button></header>
       <button data-tab-action="pin">${t.pinned ? 'Unpin tab' : 'Pin tab'}</button><button data-tab-action="duplicate" ${t.url === 'jbrowser://home' ? 'disabled' : ''}>Duplicate tab</button><button data-tab-action="mute">${t.muted ? 'Unmute tab' : 'Mute tab'}</button>
+      ${t.url === 'jbrowser://home' ? '' : `<label class="menu-volume" title="Tab volume (or scroll on the tab)">${icon(volumeIcon(t), 15)}<input type="range" min="0" max="100" step="5" value="${tabVolume(t)}" data-tab-volume="${t.id}" aria-label="Tab volume"><output data-volume-output>${tabVolume(t)}%</output></label>`}
       <button data-tab-action="split" ${t.id === state.active ? 'disabled' : ''}>Open beside current tab</button>
       ${others.length && !t.pinned ? `<div class="menu-rule"></div><p class="menu-label">Move to workspace</p>${others.map(w => `<button data-tab-action="move" data-target-workspace="${w.id}"><span class="menu-ws" style="--ws:${esc(w.color)}">${esc(w.name)}</span></button>`).join('')}` : ''}
       <div class="menu-rule"></div><button data-tab-action="close" ${t.pinned ? 'disabled title="Unpin the tab before closing it"' : ''}>Close tab <kbd>Ctrl W</kbd></button></section>`;
@@ -533,8 +578,27 @@ document.addEventListener('submit', async e => {
   if ((e.target as HTMLElement).id !== 'address-form') return;
   e.preventDefault(); await openAddress(document.querySelector<HTMLInputElement>('#address')!.value);
 });
+document.addEventListener('wheel', e => {
+  const tabEl = (e.target as HTMLElement).closest<HTMLElement>('[data-tab]');
+  if (!tabEl || e.ctrlKey) return;
+  const t = state.tabs.find(v => v.id === Number(tabEl.dataset.tab));
+  // Tabs that make no sound keep normal scrolling, so long tab lists still scroll.
+  if (!t || t.url === 'jbrowser://home' || !(t.audible || t.muted || tabVolume(t) < 100 || (e.target as HTMLElement).closest('[data-mute]'))) return;
+  e.preventDefault();
+  wheelCarry += e.deltaY || e.deltaX;
+  // One mouse-wheel notch (about 100 in WebView2) is 5%; touchpads add up smaller deltas.
+  const steps = Math.trunc(wheelCarry / 100);
+  if (!steps) return;
+  wheelCarry -= steps * 100;
+  setTabVolume(t, tabVolume(t) - steps * 5);
+}, { passive: false });
 document.addEventListener('input', e => {
   const target = e.target as HTMLInputElement;
+  if (target.dataset.tabVolume) {
+    const out = target.parentElement?.querySelector('[data-volume-output]');
+    if (out) out.textContent = `${target.value}%`;
+    return;
+  }
   if (settingsSection === 'Appearance' && panel === 'settings') {
     const numeric: Record<string, string> = { transparency: '--glass-alpha', blur: '--glass-blur', reflection: '--glass-reflection', borderOpacity: '--border-opacity', shadowIntensity: '--shadow-opacity', cornerRadius: '--corner-radius', toolbarHeight: '--toolbar-height', tabHeight: '--tab-height', tabWidth: '--tab-max-width', iconSize: '--icon-size', sidebarWidth: '--sidebar-width', addressWidth: '--address-width', addressHeight: '--address-height', animationSpeed: '--motion-duration', fontSize: 'font-size' };
     const colors: Record<string, string> = { accent: '--accent', backgroundColor: '--surface', toolbarColor: '--toolbar-surface', activeTabColor: '--active-tab', inactiveTabColor: '--inactive-tab', textColor: '--text', glassTint: '--glass-tint' };
@@ -570,6 +634,11 @@ document.addEventListener('input', e => {
 });
 document.addEventListener('change', async e => {
   const el = e.target as HTMLInputElement | HTMLSelectElement;
+  if (el.dataset.tabVolume) {
+    const t = state.tabs.find(v => v.id === Number(el.dataset.tabVolume));
+    if (t) setTabVolume(t, Number(el.value), false);
+    return;
+  }
   if (el.dataset.extensionToggle) {
     const input = el as HTMLInputElement, extensionId = el.dataset.extensionToggle, enabled = input.checked;
     input.disabled = true;
@@ -702,7 +771,10 @@ async function runShortcut(action: string): Promise<void> {
   else if (action.startsWith('zoom-') && id) await call('set_tab_zoom', { id, delta: action === 'zoom-in' ? 0.1 : action === 'zoom-out' ? -0.1 : 0 });
 }
 await listen<string>('browser-shortcut', e => { void runShortcut(e.payload); });
-await listen<State>('browser-state', e => { state = e.payload; displayBlockedRequests = Math.max(displayBlockedRequests, state.blockedRequests); render(); });
+await listen<State>('browser-state', e => {
+  state = e.payload;
+  for (const [id, volume] of pendingVolume) { const t = state.tabs.find(v => v.id === id); if (!t || (!volumeSending.has(id) && t.volume === volume)) pendingVolume.delete(id); }
+  displayBlockedRequests = Math.max(displayBlockedRequests, state.blockedRequests); render(); });
 await listen<string>('privacy-blocked', () => { displayBlockedRequests++; if (panel === 'settings' && settingsSection === 'Privacy and security') render(); });
 window.addEventListener('resize', () => {
   if (panel === 'menu') render();

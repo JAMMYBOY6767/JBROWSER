@@ -11,6 +11,8 @@ use webview2_com::{take_pwstr, AcceleratorKeyPressedEventHandler, BytesReceivedC
 #[cfg(windows)]
 use windows::core::{w, Interface, PCWSTR, PWSTR};
 #[cfg(windows)]
+use webview2_com::{AddScriptToExecuteOnDocumentCreatedCompletedHandler, FrameCreatedEventHandler, Microsoft::Web::WebView2::Win32::ICoreWebView2Frame2};
+#[cfg(windows)]
 use webview2_com::{ProfileAddBrowserExtensionCompletedHandler, ProfileGetBrowserExtensionsCompletedHandler, BrowserExtensionEnableCompletedHandler, BrowserExtensionRemoveCompletedHandler, IsDocumentPlayingAudioChangedEventHandler, TrySuspendCompletedHandler, Microsoft::Web::WebView2::Win32::{ICoreWebView2BrowserExtension, ICoreWebView2Profile3, ICoreWebView2Profile7, ICoreWebView2_3, ICoreWebView2_8, COREWEBVIEW2_TRACKING_PREVENTION_LEVEL_NONE, COREWEBVIEW2_TRACKING_PREVENTION_LEVEL_BASIC, COREWEBVIEW2_TRACKING_PREVENTION_LEVEL_BALANCED, COREWEBVIEW2_TRACKING_PREVENTION_LEVEL_STRICT}};
 #[cfg(windows)]
 use windows::Win32::{System::Com::{CoCreateInstance, CoTaskMemFree, CLSCTX_INPROC_SERVER}, UI::Shell::{FileOpenDialog, IFileOpenDialog, FOS_PICKFOLDERS, SIGDN_FILESYSPATH}};
@@ -32,12 +34,75 @@ static SUSPEND_WAKE: OnceLock<std::sync::mpsc::Sender<()>> = OnceLock::new();
 const COMPACT_SIDEBAR_WIDTH: f64 = 56.0;
 #[cfg(windows)]
 thread_local! { static DOWNLOAD_OPERATIONS: RefCell<HashMap<u64, ICoreWebView2DownloadOperation>> = RefCell::new(HashMap::new()); }
+// Per-tab volume state lives on the main thread with the WebView2 objects it refers to.
+#[cfg(windows)]
+thread_local! {
+    static VOLUME_SCRIPT_IDS: RefCell<HashMap<u64, String>> = RefCell::new(HashMap::new());
+    static TAB_FRAMES: RefCell<HashMap<u64, Vec<ICoreWebView2Frame2>>> = RefCell::new(HashMap::new());
+}
+
+/// WebView2 offers mute but no volume, so a tab's level is applied inside its pages.
+/// The script gets no capabilities: it scales media elements and Web Audio output by
+/// `__F__` while pages still read and set their own volume as usual. `__F__` is the
+/// only substitution; the page cannot reach JBrowser through it.
+const VOLUME_JS: &str = r#"(() => {
+  const level = __F__;
+  const key = Symbol.for('jbrowser.tabVolume');
+  if (typeof window[key] === 'function') { window[key](level); return; }
+  const media = HTMLMediaElement.prototype;
+  const volume = Object.getOwnPropertyDescriptor(media, 'volume');
+  if (!volume || !volume.get || !volume.set) return;
+  let factor = level;
+  const wanted = new WeakMap();
+  const elements = new Set();
+  const contexts = new Set();
+  const gains = new WeakMap();
+  const track = el => { if (!wanted.has(el)) { wanted.set(el, volume.get.call(el)); elements.add(new WeakRef(el)); } };
+  const apply = el => { track(el); try { volume.set.call(el, Math.min(1, Math.max(0, wanted.get(el) * factor))); } catch {} };
+  Object.defineProperty(media, 'volume', {
+    configurable: true, enumerable: volume.enumerable,
+    get() { return wanted.has(this) ? wanted.get(this) : volume.get.call(this); },
+    set(value) { volume.set.call(this, value); track(this); wanted.set(this, Number(value)); apply(this); }
+  });
+  const play = media.play;
+  media.play = function (...args) { apply(this); return play.apply(this, args); };
+  for (const type of ['loadstart', 'play']) addEventListener(type, e => { if (e.target instanceof HTMLMediaElement) apply(e.target); }, true);
+  const live = () => { try { document.querySelectorAll('audio, video').forEach(apply); } catch {} };
+  live();
+  const connect = AudioNode.prototype.connect;
+  const disconnect = AudioNode.prototype.disconnect;
+  const createGain = BaseAudioContext.prototype.createGain;
+  const gainFor = ctx => {
+    if (typeof OfflineAudioContext === 'function' && ctx instanceof OfflineAudioContext) return null;
+    let gain = gains.get(ctx);
+    if (!gain) { gain = createGain.call(ctx); gain.gain.value = factor; connect.call(gain, ctx.destination); gains.set(ctx, gain); contexts.add(new WeakRef(ctx)); }
+    return gain;
+  };
+  AudioNode.prototype.connect = function (target, ...rest) {
+    if (target instanceof AudioDestinationNode) {
+      const gain = gainFor(target.context);
+      if (gain && gain !== this) { connect.call(this, gain, ...rest); return target; }
+    }
+    return connect.call(this, target, ...rest);
+  };
+  AudioNode.prototype.disconnect = function (target, ...rest) {
+    if (target instanceof AudioDestinationNode && gains.has(target.context) && gains.get(target.context) !== this) return disconnect.call(this, gains.get(target.context), ...rest);
+    return disconnect.call(this, target, ...rest);
+  };
+  Object.defineProperty(window, key, { value: next => {
+    factor = next;
+    for (const ref of elements) { const el = ref.deref(); if (el) apply(el); else elements.delete(ref); }
+    live();
+    for (const ref of contexts) { const ctx = ref.deref(); const gain = ctx && gains.get(ctx); if (gain) gain.gain.value = factor; else contexts.delete(ref); }
+  } });
+})();"#;
 
 #[derive(Clone, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
-struct Tab { id: u64, url: String, title: String, pinned: bool, private: bool, loading: bool, #[serde(default = "default_zoom")] zoom: f64, #[serde(default)] favicon: String, #[serde(default)] muted: bool, #[serde(default)] audible: bool, #[serde(default)] workspace: u32, #[serde(default)] suspended: bool }
+struct Tab { id: u64, url: String, title: String, pinned: bool, private: bool, loading: bool, #[serde(default = "default_zoom")] zoom: f64, #[serde(default)] favicon: String, #[serde(default)] muted: bool, #[serde(default)] audible: bool, #[serde(default)] workspace: u32, #[serde(default)] suspended: bool, #[serde(default = "full_volume")] volume: u8 }
 
 fn default_zoom() -> f64 { 1.0 }
+fn full_volume() -> u8 { 100 }
 
 #[derive(Clone, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -734,9 +799,58 @@ fn install_audio(view: &tauri::Webview, app: &tauri::AppHandle, id: u64) -> Resu
                 Ok(())
             }));
             let mut token = 0;
-            unsafe { core.add_IsDocumentPlayingAudioChanged(&handler, &mut token) }
+            unsafe { core.add_IsDocumentPlayingAudioChanged(&handler, &mut token)?; }
+            // Remember child frames so a volume change also reaches embedded players.
+            let frames = FrameCreatedEventHandler::create(Box::new(move |_, args| {
+                let Some(args) = args else { return Ok(()) };
+                let frame = unsafe { args.Frame()? }.cast::<ICoreWebView2Frame2>()?;
+                TAB_FRAMES.with(|map| {
+                    let mut map = map.borrow_mut();
+                    let list = map.entry(id).or_default();
+                    list.retain(|f| { let mut gone = windows::core::BOOL::default(); unsafe { f.IsDestroyed(&mut gone) }.is_ok() && !gone.as_bool() });
+                    list.push(frame);
+                });
+                Ok(())
+            }));
+            let mut frame_token = 0;
+            unsafe { core.cast::<ICoreWebView2_4>()?.add_FrameCreated(&frames, &mut frame_token) }
         })();
         if let Err(error) = result { eprintln!("Could not watch tab audio: {error}"); }
+    }).map_err(|e| e.to_string())
+}
+
+/// Sets a tab's volume (0-100) for the current page, its frames and later documents.
+#[cfg(windows)]
+fn apply_volume(view: &tauri::Webview, id: u64, volume: u8) -> Result<(), String> {
+    let script = VOLUME_JS.replace("__F__", &format!("{:.2}", f64::from(volume.min(100)) / 100.0));
+    view.with_webview(move |platform| {
+        let result = (|| -> windows::core::Result<()> {
+            let core = unsafe { platform.controller().CoreWebView2()? };
+            let wide: Vec<u16> = script.encode_utf16().chain(std::iter::once(0)).collect();
+            let registered = core.clone();
+            // Each completion replaces the previously registered script, so rapid
+            // scrolling leaves exactly one (the latest) for future documents.
+            let handler = AddScriptToExecuteOnDocumentCreatedCompletedHandler::create(Box::new(move |result, script_id| {
+                if result.is_ok() {
+                    let previous = VOLUME_SCRIPT_IDS.with(|ids| ids.borrow_mut().insert(id, script_id));
+                    if let Some(previous) = previous {
+                        let old: Vec<u16> = previous.encode_utf16().chain(std::iter::once(0)).collect();
+                        unsafe { let _ = registered.RemoveScriptToExecuteOnDocumentCreated(PCWSTR(old.as_ptr())); }
+                    }
+                }
+                Ok(())
+            }));
+            unsafe { core.AddScriptToExecuteOnDocumentCreated(PCWSTR(wide.as_ptr()), &handler)?; }
+            unsafe { core.ExecuteScript(PCWSTR(wide.as_ptr()), None)?; }
+            TAB_FRAMES.with(|map| {
+                if let Some(list) = map.borrow_mut().get_mut(&id) {
+                    list.retain(|f| { let mut gone = windows::core::BOOL::default(); unsafe { f.IsDestroyed(&mut gone) }.is_ok() && !gone.as_bool() });
+                    for frame in list.iter() { unsafe { let _ = frame.ExecuteScript(PCWSTR(wide.as_ptr()), None); } }
+                }
+            });
+            Ok(())
+        })();
+        if let Err(error) = result { eprintln!("Could not change tab volume: {error}"); }
     }).map_err(|e| e.to_string())
 }
 
@@ -762,7 +876,7 @@ fn open_tab(app: &tauri::AppHandle, window: &Window, address: String, private: b
         data.next_id += 1;
         let old = data.active;
         let workspace = data.active_workspace;
-        data.tabs.push(Tab { id, url: address.clone(), title: if is_home { "JammyOS".into() } else { address.clone() }, pinned: false, private, loading: !is_home, zoom: 1.0, favicon: String::new(), muted: false, audible: false, workspace, suspended: false });
+        data.tabs.push(Tab { id, url: address.clone(), title: if is_home { "JammyOS".into() } else { address.clone() }, pinned: false, private, loading: !is_home, zoom: 1.0, favicon: String::new(), muted: false, audible: false, workspace, suspended: false, volume: 100 });
         if select { data.active = Some(id); }
         (id, old)
     };
@@ -1173,6 +1287,26 @@ fn set_tab_muted(view: tauri::Webview, app: tauri::AppHandle, id: u64, muted: bo
 }
 
 #[tauri::command]
+fn set_tab_volume(view: tauri::Webview, app: tauri::AppHandle, id: u64, volume: u8) -> Result<(), String> {
+    chrome_only(&view)?;
+    let volume = volume.min(100);
+    {
+        let state = app.state::<State>();
+        let mut data = state.0.lock().map_err(|_| "Browser state unavailable")?;
+        let tab = data.tabs.iter_mut().find(|t| t.id == id).ok_or("Tab not found")?;
+        if tab.url == HOME { return Err("JammyOS tabs have no volume control".into()); }
+        tab.volume = volume;
+    }
+    let tab = app.get_webview(&view_label(id)).ok_or("Tab not found")?;
+    #[cfg(windows)]
+    apply_volume(&tab, id, volume)?;
+    #[cfg(not(windows))]
+    let _ = tab;
+    publish(&app);
+    Ok(())
+}
+
+#[tauri::command]
 async fn close_tab(view: tauri::Webview, app: tauri::AppHandle, id: u64) -> Result<(), String> {
     chrome_only(&view)?;
     let next = {
@@ -1202,6 +1336,11 @@ async fn close_tab(view: tauri::Webview, app: tauri::AppHandle, id: u64) -> Resu
         data.active
     };
     if let Ok(mut hidden) = HIDDEN_AT.lock() { hidden.remove(&id); }
+    #[cfg(windows)]
+    let _ = app.run_on_main_thread(move || {
+        VOLUME_SCRIPT_IDS.with(|ids| ids.borrow_mut().remove(&id));
+        TAB_FRAMES.with(|frames| frames.borrow_mut().remove(&id));
+    });
     if let Some(v) = app.get_webview(&view_label(id)) { let _ = v.close(); }
     if next.is_none() { if let Some(window) = app.get_window("main") { open_tab(&app, &window, HOME.into(), false, true)?; } }
     remember_workspace_tab(&app);
@@ -1827,7 +1966,7 @@ pub fn run() {
         .manage(FilterState(Arc::new(RwLock::new(Arc::new(load_filters())))))
         .manage(PrivatePermissions(Arc::new(Mutex::new(HashMap::new()))))
         .manage(DownloadState(Arc::new(Mutex::new(Vec::new()))))
-        .invoke_handler(tauri::generate_handler![snapshot, get_site_permissions, set_site_permission, list_downloads, download_action, update_filter_lists, new_tab, activate_tab, close_tab, reopen_closed, navigate, page_action, pin_tab, move_tab, toggle_bookmark, set_tab_zoom, toggle_fullscreen, exit_fullscreen, find_in_page, set_theme, set_preferences, set_panel_open, window_action, open_default_apps, export_preferences, import_preferences, pick_extension_folder, list_extensions, load_unpacked_extension, remove_extension, set_extension_enabled, switch_workspace, create_workspace, update_workspace, delete_workspace, move_tab_to_workspace, toggle_split, set_tab_muted, default_browser_status, make_default_browser])
+        .invoke_handler(tauri::generate_handler![snapshot, get_site_permissions, set_site_permission, list_downloads, download_action, update_filter_lists, new_tab, activate_tab, close_tab, reopen_closed, navigate, page_action, pin_tab, move_tab, toggle_bookmark, set_tab_zoom, toggle_fullscreen, exit_fullscreen, find_in_page, set_theme, set_preferences, set_panel_open, window_action, open_default_apps, export_preferences, import_preferences, pick_extension_folder, list_extensions, load_unpacked_extension, remove_extension, set_extension_enabled, switch_workspace, create_workspace, update_workspace, delete_workspace, move_tab_to_workspace, toggle_split, set_tab_muted, set_tab_volume, default_browser_status, make_default_browser])
         .setup(|app| {
             let handle = app.handle().clone();
             let mut saved = data_path(&handle).ok().and_then(|p| fs::read(p).ok()).and_then(|b| serde_json::from_slice::<BrowserData>(&b).ok()).unwrap_or_default();

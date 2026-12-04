@@ -156,6 +156,11 @@ svg { flex: none; }
 .tab:hover .tab-close, .tab.active .tab-close, .tab-close:focus-visible { opacity: 1; }
 .tab-close:hover, .tab-audio:hover { background: var(--press); color: var(--text); }
 .tab-audio.is-muted { color: var(--faint); }
+.tab-volume { flex: none; min-width: 30px; padding: 1px 5px; border-radius: 5px; background: var(--press); color: var(--text); font-size: 10.5px; font-weight: 650; font-variant-numeric: tabular-nums; text-align: center; line-height: 15px; }
+.tab.pinned .tab-volume, .vertical-sidebar.compact .tab-volume { display: none; }
+.menu-volume { min-height: 32px; display: flex; align-items: center; gap: 9px; padding: 4px 9px; border-radius: 7px; color: var(--muted); }
+.menu-volume input[type="range"] { flex: 1; min-width: 0; margin: 0; accent-color: var(--accent); }
+.menu-volume output { width: 34px; flex: none; text-align: right; color: var(--text); font-size: 11.5px; font-variant-numeric: tabular-nums; }
 .spinner { width: 12px; height: 12px; border: 1.5px solid var(--line-strong); border-top-color: var(--accent); border-radius: 50%; animation: spin .75s linear infinite; }
 @keyframes spin { to { transform: rotate(360deg); } }
 
