@@ -1042,7 +1042,7 @@ fn activate_tab(view: tauri::Webview, app: tauri::AppHandle, id: u64) -> Result<
 }
 
 #[tauri::command]
-fn switch_workspace(view: tauri::Webview, app: tauri::AppHandle, id: u32) -> Result<(), String> {
+async fn switch_workspace(view: tauri::Webview, app: tauri::AppHandle, id: u32) -> Result<(), String> {
     chrome_only(&view)?;
     {
         let state = app.state::<State>();
@@ -1062,7 +1062,7 @@ fn valid_workspace_name(name: &str) -> Result<String, String> {
 }
 
 #[tauri::command]
-fn create_workspace(view: tauri::Webview, app: tauri::AppHandle, name: String, color: String) -> Result<u32, String> {
+async fn create_workspace(view: tauri::Webview, app: tauri::AppHandle, name: String, color: String) -> Result<u32, String> {
     chrome_only(&view)?;
     let name = valid_workspace_name(&name)?;
     if !valid_hex(&color) { return Err("Invalid workspace colour".into()); }
@@ -1098,7 +1098,7 @@ fn update_workspace(view: tauri::Webview, app: tauri::AppHandle, id: u32, name: 
 
 /// Deleting a workspace never closes tabs: they move to the first remaining workspace.
 #[tauri::command]
-fn delete_workspace(view: tauri::Webview, app: tauri::AppHandle, id: u32) -> Result<(), String> {
+async fn delete_workspace(view: tauri::Webview, app: tauri::AppHandle, id: u32) -> Result<(), String> {
     chrome_only(&view)?;
     {
         let state = app.state::<State>();
@@ -1115,7 +1115,7 @@ fn delete_workspace(view: tauri::Webview, app: tauri::AppHandle, id: u32) -> Res
 }
 
 #[tauri::command]
-fn move_tab_to_workspace(view: tauri::Webview, app: tauri::AppHandle, id: u64, workspace: u32) -> Result<(), String> {
+async fn move_tab_to_workspace(view: tauri::Webview, app: tauri::AppHandle, id: u64, workspace: u32) -> Result<(), String> {
     chrome_only(&view)?;
     {
         let state = app.state::<State>();
@@ -1132,7 +1132,7 @@ fn move_tab_to_workspace(view: tauri::Webview, app: tauri::AppHandle, id: u64, w
 
 /// Shows the active tab beside another tab, or leaves split view when it is already showing.
 #[tauri::command]
-fn toggle_split(view: tauri::Webview, app: tauri::AppHandle, partner: Option<u64>) -> Result<(), String> {
+async fn toggle_split(view: tauri::Webview, app: tauri::AppHandle, partner: Option<u64>) -> Result<(), String> {
     chrome_only(&view)?;
     let open_partner = {
         let state = app.state::<State>();
@@ -1392,6 +1392,8 @@ fn set_panel_open(view: tauri::Webview, app: tauri::AppHandle, mode: String) -> 
     // hide the active page behind trusted chrome.
     layout_views(&app, &window)?;
     sync_views(&app);
+    // Panels are typed into: move keyboard focus off the page WebView onto browser chrome.
+    if mode != 0 { if let Some(chrome) = app.get_webview("chrome") { let _ = chrome.set_focus(); } }
     Ok(())
 }
 

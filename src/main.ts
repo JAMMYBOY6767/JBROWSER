@@ -53,7 +53,8 @@ let downloads = 0;
 let downloadItems: DownloadItem[] = [];
 let installedExtensions: InstalledExtension[] | null = null;
 let installedExtensionsError = '';
-let panelLayoutMode: Panel = 'none';
+// Unset until the first render, so a reloaded chrome view always re-sends its panel state to Rust.
+let panelLayoutMode: Panel | 'unset' = 'unset';
 let panelLayoutTask: Promise<void> = Promise.resolve();
 const sections = ['General', 'Appearance', 'Tabs and layouts', 'Privacy and security', 'Search engines', 'Website permissions', 'Extensions', 'Productivity', 'Workspaces', 'Performance', 'Downloads', 'Keyboard shortcuts', 'JammyOS', 'Default browser', 'About'];
 const sectionTerms: Record<string, string> = {
@@ -205,6 +206,10 @@ function render(): void {
   const visibleButtons = p.toolbarButtons.filter(id => !p.toolbarHidden.includes(id));
   const startButtons = visibleButtons.filter(id => p.toolbarZones[id] === 'start').map(id => toolbarButton(id, tab, starred)).join('');
   const endButtons = visibleButtons.filter(id => p.toolbarZones[id] !== 'start').map(id => toolbarButton(id, tab, starred)).join('');
+  // State events re-render the chrome; keep whatever the user is typing in a focused field.
+  const focused = document.activeElement;
+  const keep = focused instanceof HTMLInputElement && focused.id && focused.type === 'text' || focused instanceof HTMLTextAreaElement && focused.id
+    ? { id: (focused as HTMLInputElement).id, value: (focused as HTMLInputElement).value, start: (focused as HTMLInputElement).selectionStart, end: (focused as HTMLInputElement).selectionEnd } : null;
   const ws = workspace();
   const tabsHere = visibleTabs();
   const showHost = !p.showFullUrl && !!host(tab);
@@ -229,6 +234,10 @@ function render(): void {
     ${panel !== 'none' ? panelMarkup() : ''}
     ${notice ? `<div class="notice" role="status">${esc(notice)}</div>` : ''}
   `;
+  if (keep) {
+    const field = document.getElementById(keep.id) as HTMLInputElement | null;
+    if (field) { field.value = keep.value; field.focus(); try { field.setSelectionRange(keep.start, keep.end); } catch { /* not a text field */ } return; }
+  }
   if (panel === 'palette' || panel === 'find') {
     const input = document.querySelector<HTMLInputElement>(panel === 'find' ? '#find-input' : '#palette-input');
     input?.focus(); input?.setSelectionRange(input.value.length, input.value.length);
@@ -565,9 +574,13 @@ document.addEventListener('change', async e => {
     const input = el as HTMLInputElement, extensionId = el.dataset.extensionToggle, enabled = input.checked;
     input.disabled = true;
     const name = installedExtensions?.find(v => v.id === extensionId)?.name || 'Extension';
-    try { await invoke('set_extension_enabled', { extensionId, enabled }); announce(`${name} turned ${enabled ? 'on' : 'off'}`); }
-    catch (error) { input.checked = !enabled; announce(String(error)); }
+    let ok = true;
+    try { await invoke('set_extension_enabled', { extensionId, enabled }); }
+    catch (error) { ok = false; announce(String(error)); }
     await refreshExtensions();
+    // Built-in Microsoft components accept the request but stay on, so report the real state.
+    const now = installedExtensions?.find(v => v.id === extensionId);
+    if (ok) announce(now && now.enabled !== enabled ? `${name} is managed by WebView2 and stays ${now.enabled ? 'on' : 'off'}` : `${name} turned ${enabled ? 'on' : 'off'}`);
     return;
   }
   if (el.dataset.wsColor !== undefined || el.dataset.wsName !== undefined) {

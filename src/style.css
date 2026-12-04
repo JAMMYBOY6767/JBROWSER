@@ -322,7 +322,7 @@ svg { flex: none; }
 .workspace-create button { background: var(--accent); color: #fff; box-shadow: none; }
 .workspace-create button:hover { filter: brightness(1.06); }
 .setting-row button:hover, .inline-actions button:hover, .workspace-edit-row button:not(:disabled):hover, .download-actions button:hover, .download-settings-link:hover, .preset-actions button:hover, .toolbar-editor-row button:not(:disabled):hover { background: var(--field-hover); }
-.quiet-button { background: transparent !important; box-shadow: none !important; color: var(--muted); }
+.quiet-button { min-height: 28px; padding: 3px 10px; border: 0; border-radius: 7px; font-size: 12px; background: transparent !important; box-shadow: none !important; color: var(--muted); }
 .quiet-button:not(:disabled):hover { color: #c42b1c; background: rgb(196 43 28 / .08) !important; }
 
 .library { top: 56px; right: 12px; width: min(420px, calc(100vw - 24px)); max-height: calc(100vh - 72px); }
@@ -367,7 +367,8 @@ input.switch, .setting-row input[type="checkbox"], .site-blocking input[type="ch
   border-radius: 10px; background: var(--line-strong); box-shadow: inset 0 0 0 .5px var(--line-strong);
   transition: background var(--motion-duration) var(--ease);
 }
-:root[data-theme="dark"] input.switch, :root[data-theme="dark"] .setting-row input[type="checkbox"], :root[data-theme="dark"] .site-blocking input[type="checkbox"] { background: #ffffff26; }
+:root[data-theme="dark"] input.switch:not(:checked), :root[data-theme="dark"] .setting-row input[type="checkbox"]:not(:checked), :root[data-theme="dark"] .site-blocking input[type="checkbox"]:not(:checked) { background: #ffffff26; }
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) input.switch:not(:checked), :root:not([data-theme="light"]) .setting-row input[type="checkbox"]:not(:checked), :root:not([data-theme="light"]) .site-blocking input[type="checkbox"]:not(:checked) { background: #ffffff26; } }
 input.switch::before, .setting-row input[type="checkbox"]::before, .site-blocking input[type="checkbox"]::before {
   content: ''; position: absolute; top: 2px; left: 2px; width: 16px; height: 16px; border-radius: 50%;
   background: #fff; box-shadow: 0 1px 2px rgb(0 0 0 / .25), 0 0 0 .5px rgb(0 0 0 / .06);
