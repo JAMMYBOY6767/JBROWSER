@@ -1,17 +1,17 @@
 use serde::{Deserialize, Serialize};
-use std::{fs, collections::HashMap, cell::RefCell, sync::{atomic::{AtomicBool, AtomicU8, AtomicU64, Ordering}, Arc, Mutex, RwLock}, time::Instant};
+use std::{fs, collections::HashMap, cell::RefCell, sync::{atomic::{AtomicBool, AtomicU8, AtomicU64, Ordering}, Arc, LazyLock, Mutex, OnceLock, RwLock}, time::{Duration, Instant}};
 use adblock::{Engine, lists::{FilterSet, ParseOptions}, request::Request};
 use base64::{engine::general_purpose::STANDARD as BASE64, Engine as _};
-use tauri::{webview::{DownloadEvent, NewWindowResponse, PageLoadEvent, PermissionResponse, WebviewBuilder}, Emitter, LogicalPosition, LogicalSize, Manager, WebviewUrl, Window};
+use tauri::{webview::{NewWindowResponse, PageLoadEvent, PermissionResponse, WebviewBuilder}, Emitter, LogicalPosition, LogicalSize, Manager, WebviewUrl, Window};
 use url::Url;
 #[cfg(windows)]
 use std::os::windows::ffi::OsStrExt;
 #[cfg(windows)]
-use webview2_com::{take_pwstr, AcceleratorKeyPressedEventHandler, BytesReceivedChangedEventHandler, DownloadStartingEventHandler, FaviconChangedEventHandler, GetFaviconCompletedHandler, PermissionRequestedEventHandler, SetPermissionStateCompletedHandler, StateChangedEventHandler, WebResourceRequestedEventHandler, Microsoft::Web::WebView2::Win32::{ICoreWebView2DownloadOperation, ICoreWebView2_4, ICoreWebView2_13, ICoreWebView2_15, ICoreWebView2Profile4, COREWEBVIEW2_FAVICON_IMAGE_FORMAT_PNG, COREWEBVIEW2_DOWNLOAD_STATE, COREWEBVIEW2_DOWNLOAD_STATE_COMPLETED, COREWEBVIEW2_DOWNLOAD_STATE_INTERRUPTED, COREWEBVIEW2_KEY_EVENT_KIND, COREWEBVIEW2_KEY_EVENT_KIND_KEY_DOWN, COREWEBVIEW2_KEY_EVENT_KIND_SYSTEM_KEY_DOWN, COREWEBVIEW2_WEB_RESOURCE_CONTEXT, COREWEBVIEW2_WEB_RESOURCE_CONTEXT_ALL, COREWEBVIEW2_WEB_RESOURCE_CONTEXT_DOCUMENT, COREWEBVIEW2_WEB_RESOURCE_CONTEXT_SCRIPT, COREWEBVIEW2_WEB_RESOURCE_CONTEXT_IMAGE, COREWEBVIEW2_WEB_RESOURCE_CONTEXT_STYLESHEET, COREWEBVIEW2_WEB_RESOURCE_CONTEXT_FONT, COREWEBVIEW2_WEB_RESOURCE_CONTEXT_MEDIA, COREWEBVIEW2_WEB_RESOURCE_CONTEXT_XML_HTTP_REQUEST, COREWEBVIEW2_WEB_RESOURCE_CONTEXT_FETCH, COREWEBVIEW2_PERMISSION_KIND, COREWEBVIEW2_PERMISSION_KIND_MICROPHONE, COREWEBVIEW2_PERMISSION_KIND_CAMERA, COREWEBVIEW2_PERMISSION_KIND_GEOLOCATION, COREWEBVIEW2_PERMISSION_KIND_NOTIFICATIONS, COREWEBVIEW2_PERMISSION_KIND_CLIPBOARD_READ, COREWEBVIEW2_PERMISSION_KIND_LOCAL_FONTS, COREWEBVIEW2_PERMISSION_KIND_OTHER_SENSORS, COREWEBVIEW2_PERMISSION_KIND_MIDI_SYSTEM_EXCLUSIVE_MESSAGES, COREWEBVIEW2_PERMISSION_KIND_MULTIPLE_AUTOMATIC_DOWNLOADS, COREWEBVIEW2_PERMISSION_STATE_ALLOW, COREWEBVIEW2_PERMISSION_STATE_DENY, COREWEBVIEW2_PERMISSION_STATE_DEFAULT}};
+use webview2_com::{take_pwstr, AcceleratorKeyPressedEventHandler, BytesReceivedChangedEventHandler, DownloadStartingEventHandler, FaviconChangedEventHandler, GetFaviconCompletedHandler, PermissionRequestedEventHandler, SetPermissionStateCompletedHandler, StateChangedEventHandler, WebResourceRequestedEventHandler, Microsoft::Web::WebView2::Win32::{ICoreWebView2DownloadOperation, ICoreWebView2_4, ICoreWebView2_13, ICoreWebView2_15, ICoreWebView2Profile4, COREWEBVIEW2_FAVICON_IMAGE_FORMAT_PNG, COREWEBVIEW2_DOWNLOAD_INTERRUPT_REASON, COREWEBVIEW2_DOWNLOAD_STATE, COREWEBVIEW2_DOWNLOAD_STATE_COMPLETED, COREWEBVIEW2_DOWNLOAD_STATE_INTERRUPTED, COREWEBVIEW2_KEY_EVENT_KIND, COREWEBVIEW2_KEY_EVENT_KIND_KEY_DOWN, COREWEBVIEW2_KEY_EVENT_KIND_SYSTEM_KEY_DOWN, COREWEBVIEW2_WEB_RESOURCE_CONTEXT, COREWEBVIEW2_WEB_RESOURCE_CONTEXT_ALL, COREWEBVIEW2_WEB_RESOURCE_CONTEXT_DOCUMENT, COREWEBVIEW2_WEB_RESOURCE_CONTEXT_SCRIPT, COREWEBVIEW2_WEB_RESOURCE_CONTEXT_IMAGE, COREWEBVIEW2_WEB_RESOURCE_CONTEXT_STYLESHEET, COREWEBVIEW2_WEB_RESOURCE_CONTEXT_FONT, COREWEBVIEW2_WEB_RESOURCE_CONTEXT_MEDIA, COREWEBVIEW2_WEB_RESOURCE_CONTEXT_XML_HTTP_REQUEST, COREWEBVIEW2_WEB_RESOURCE_CONTEXT_FETCH, COREWEBVIEW2_PERMISSION_KIND, COREWEBVIEW2_PERMISSION_KIND_MICROPHONE, COREWEBVIEW2_PERMISSION_KIND_CAMERA, COREWEBVIEW2_PERMISSION_KIND_GEOLOCATION, COREWEBVIEW2_PERMISSION_KIND_NOTIFICATIONS, COREWEBVIEW2_PERMISSION_KIND_CLIPBOARD_READ, COREWEBVIEW2_PERMISSION_KIND_LOCAL_FONTS, COREWEBVIEW2_PERMISSION_KIND_OTHER_SENSORS, COREWEBVIEW2_PERMISSION_KIND_MIDI_SYSTEM_EXCLUSIVE_MESSAGES, COREWEBVIEW2_PERMISSION_KIND_MULTIPLE_AUTOMATIC_DOWNLOADS, COREWEBVIEW2_PERMISSION_STATE_ALLOW, COREWEBVIEW2_PERMISSION_STATE_DENY, COREWEBVIEW2_PERMISSION_STATE_DEFAULT}};
 #[cfg(windows)]
 use windows::core::{w, Interface, PCWSTR, PWSTR};
 #[cfg(windows)]
-use webview2_com::{ProfileAddBrowserExtensionCompletedHandler, Microsoft::Web::WebView2::Win32::ICoreWebView2Profile7};
+use webview2_com::{ProfileAddBrowserExtensionCompletedHandler, ProfileGetBrowserExtensionsCompletedHandler, BrowserExtensionEnableCompletedHandler, BrowserExtensionRemoveCompletedHandler, IsDocumentPlayingAudioChangedEventHandler, TrySuspendCompletedHandler, Microsoft::Web::WebView2::Win32::{ICoreWebView2BrowserExtension, ICoreWebView2Profile3, ICoreWebView2Profile7, ICoreWebView2_3, ICoreWebView2_8, COREWEBVIEW2_TRACKING_PREVENTION_LEVEL_NONE, COREWEBVIEW2_TRACKING_PREVENTION_LEVEL_BASIC, COREWEBVIEW2_TRACKING_PREVENTION_LEVEL_BALANCED, COREWEBVIEW2_TRACKING_PREVENTION_LEVEL_STRICT}};
 #[cfg(windows)]
 use windows::Win32::{System::Com::{CoCreateInstance, CoTaskMemFree, CLSCTX_INPROC_SERVER}, UI::Shell::{FileOpenDialog, IFileOpenDialog, FOS_PICKFOLDERS, SIGDN_FILESYSPATH}};
 
@@ -26,14 +26,26 @@ const HOME: &str = "jbrowser://home";
 static PANEL_MODE: AtomicU8 = AtomicU8::new(0);
 static FULLSCREEN: AtomicBool = AtomicBool::new(false);
 static NEXT_DOWNLOAD_ID: AtomicU64 = AtomicU64::new(1);
+// Background tabs and when they were hidden. Drives tab sleeping without polling.
+static HIDDEN_AT: LazyLock<Mutex<HashMap<u64, Instant>>> = LazyLock::new(|| Mutex::new(HashMap::new()));
+static SUSPEND_WAKE: OnceLock<std::sync::mpsc::Sender<()>> = OnceLock::new();
+const COMPACT_SIDEBAR_WIDTH: f64 = 56.0;
 #[cfg(windows)]
 thread_local! { static DOWNLOAD_OPERATIONS: RefCell<HashMap<u64, ICoreWebView2DownloadOperation>> = RefCell::new(HashMap::new()); }
 
 #[derive(Clone, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
-struct Tab { id: u64, url: String, title: String, pinned: bool, private: bool, loading: bool, #[serde(default = "default_zoom")] zoom: f64, #[serde(default)] favicon: String }
+struct Tab { id: u64, url: String, title: String, pinned: bool, private: bool, loading: bool, #[serde(default = "default_zoom")] zoom: f64, #[serde(default)] favicon: String, #[serde(default)] muted: bool, #[serde(default)] audible: bool, #[serde(default)] workspace: u32, #[serde(default)] suspended: bool }
 
 fn default_zoom() -> f64 { 1.0 }
+
+#[derive(Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct Workspace { id: u32, name: String, color: String, #[serde(skip)] last_tab: Option<u64> }
+
+fn default_workspaces() -> Vec<Workspace> { vec![Workspace { id: 0, name: "Personal".into(), color: "#637db0".into(), last_tab: None }] }
+
+fn valid_hex(value: &str) -> bool { value.len() == 7 && value.starts_with('#') && value[1..].chars().all(|c| c.is_ascii_hexdigit()) }
 
 #[derive(Clone, Serialize, Deserialize)]
 struct ClosedTab { url: String, title: String, pinned: bool }
@@ -85,10 +97,15 @@ struct BrowserPreferences {
     toolbar_zones: HashMap<String, String>,
     custom_css: String,
     shortcuts: HashMap<String, String>,
+    compact_sidebar: bool,
+    page_inset: u8,
+    suspend_minutes: u16,
+    tracking_prevention: String,
+    show_full_url: bool,
 }
 
 fn default_shortcuts() -> HashMap<String, String> {
-    [("new-tab","ctrl+t"),("close-tab","ctrl+w"),("restore-tab","ctrl+shift+t"),("private-tab","ctrl+shift+n"),("next-tab","ctrl+tab"),("previous-tab","ctrl+shift+tab"),("address","ctrl+l"),("palette","ctrl+k"),("find","ctrl+f"),("downloads","ctrl+j"),("history","ctrl+h"),("bookmark","ctrl+d"),("reload","ctrl+r"),("bookmarks","ctrl+b"),("fullscreen","f11"),("back","alt+left"),("forward","alt+right"),("zoom-in","ctrl+equal"),("zoom-out","ctrl+minus"),("zoom-reset","ctrl+0"),("settings","ctrl+comma")].into_iter().map(|(action,key)| (action.into(), key.into())).collect()
+    [("new-tab","ctrl+t"),("close-tab","ctrl+w"),("restore-tab","ctrl+shift+t"),("private-tab","ctrl+shift+n"),("next-tab","ctrl+tab"),("previous-tab","ctrl+shift+tab"),("address","ctrl+l"),("palette","ctrl+k"),("find","ctrl+f"),("downloads","ctrl+j"),("history","ctrl+h"),("bookmark","ctrl+d"),("reload","ctrl+r"),("bookmarks","ctrl+b"),("fullscreen","f11"),("back","alt+left"),("forward","alt+right"),("zoom-in","ctrl+equal"),("zoom-out","ctrl+minus"),("zoom-reset","ctrl+0"),("settings","ctrl+comma"),("split-view","ctrl+shift+s"),("toggle-sidebar","ctrl+shift+e"),("mute-tab","ctrl+shift+m"),("next-workspace","ctrl+alt+right"),("previous-workspace","ctrl+alt+left")].into_iter().map(|(action,key)| (action.into(), key.into())).collect()
 }
 
 fn valid_shortcut(key: &str) -> bool {
@@ -104,8 +121,26 @@ impl Default for BrowserPreferences {
     fn default() -> Self {
         Self { layout: "horizontal".into(), glass: "medium".into(), accent: "#637db0".into(), density: "compact".into(), show_address: true, sidebar_width: 224, animation: true, search_engine: "duckduckgo".into(), blocking_enabled: true, blocking_exceptions: vec![],
             material: "liquid".into(), background_color: String::new(), toolbar_color: String::new(), active_tab_color: String::new(), inactive_tab_color: String::new(), text_color: String::new(), glass_tint: "#b9cbe4".into(), transparency: 18, blur: 18, reflection: 35, border_opacity: 40, shadow_intensity: 35, corner_radius: 7, toolbar_height: 38, tab_height: 27, tab_width: 190, font_family: "Segoe UI Variable".into(), font_size: 13, icon_size: 16, animation_speed: 100, address_width: 660, address_height: 27,
-            toolbar_buttons: vec!["back", "forward", "reload", "star", "downloads", "home", "menu"].into_iter().map(str::to_owned).collect(), toolbar_hidden: vec![], toolbar_zones: [("back", "start"), ("forward", "start"), ("reload", "start"), ("star", "end"), ("downloads", "end"), ("home", "end"), ("menu", "end")].into_iter().map(|(k,v)| (k.to_owned(), v.to_owned())).collect(), custom_css: String::new(), shortcuts: default_shortcuts() }
+            toolbar_buttons: vec!["back", "forward", "reload", "star", "downloads", "home", "menu"].into_iter().map(str::to_owned).collect(), toolbar_hidden: vec![], toolbar_zones: [("back", "start"), ("forward", "start"), ("reload", "start"), ("star", "end"), ("downloads", "end"), ("home", "end"), ("menu", "end")].into_iter().map(|(k,v)| (k.to_owned(), v.to_owned())).collect(), custom_css: String::new(), shortcuts: default_shortcuts(),
+            compact_sidebar: false, page_inset: 0, suspend_minutes: 30, tracking_prevention: "balanced".into(), show_full_url: false }
     }
+}
+
+/// Older preference files lack newer shortcuts. Add each missing default unless its chord is already taken.
+fn normalize_preferences(p: &mut BrowserPreferences) {
+    for (action, key) in default_shortcuts() {
+        if !p.shortcuts.contains_key(&action) && !p.shortcuts.values().any(|v| *v == key) { p.shortcuts.insert(action, key); }
+    }
+}
+
+fn normalize_data(data: &mut BrowserData) {
+    normalize_preferences(&mut data.preferences);
+    data.workspaces.retain(|w| !w.name.trim().is_empty() && valid_hex(&w.color));
+    if data.workspaces.is_empty() { data.workspaces = default_workspaces(); }
+    if !data.workspaces.iter().any(|w| w.id == data.active_workspace) { data.active_workspace = data.workspaces[0].id; }
+    let first = data.workspaces[0].id;
+    let ids: Vec<u32> = data.workspaces.iter().map(|w| w.id).collect();
+    for tab in &mut data.tabs { if !ids.contains(&tab.workspace) { tab.workspace = first; } }
 }
 
 fn validate_preferences(p: &BrowserPreferences) -> Result<(), String> {
@@ -118,7 +153,7 @@ fn validate_preferences(p: &BrowserPreferences) -> Result<(), String> {
     let defaults = default_shortcuts();
     let mut shortcut_values: Vec<&str> = p.shortcuts.values().map(String::as_str).collect();
     shortcut_values.sort_unstable();
-    if !["liquid", "frosted", "native", "minimal"].contains(&p.material.as_str()) || colors.iter().any(|color| !valid_color(color)) || p.transparency > 75 || p.blur > 36 || p.reflection > 100 || p.border_opacity > 100 || p.shadow_intensity > 100 || p.corner_radius > 20 || !(30..=54).contains(&p.toolbar_height) || !(24..=40).contains(&p.tab_height) || !(90..=260).contains(&p.tab_width) || !["Segoe UI Variable", "Segoe UI", "Arial", "Calibri", "Verdana", "Georgia"].contains(&p.font_family.as_str()) || !(11..=17).contains(&p.font_size) || !(14..=22).contains(&p.icon_size) || !(50..=200).contains(&p.animation_speed) || !(320..=900).contains(&p.address_width) || !(24..=40).contains(&p.address_height) || p.toolbar_buttons.len() != toolbar_ids.len() || toolbar_ids.iter().any(|id| !p.toolbar_buttons.contains(&id.to_string())) || p.toolbar_hidden.iter().any(|id| !toolbar_ids.contains(&id.as_str())) || p.toolbar_zones.iter().any(|(id, zone)| !toolbar_ids.contains(&id.as_str()) || !["start", "end"].contains(&zone.as_str())) || p.custom_css.len() > 16_000 || p.custom_css.to_ascii_lowercase().contains("@import") || p.custom_css.to_ascii_lowercase().contains("url(") || p.shortcuts.len() != defaults.len() || p.shortcuts.iter().any(|(action, key)| !defaults.contains_key(action) || !valid_shortcut(key)) || shortcut_values.windows(2).any(|pair| pair[0] == pair[1]) {
+    if !["liquid", "frosted", "native", "minimal"].contains(&p.material.as_str()) || colors.iter().any(|color| !valid_color(color)) || p.transparency > 75 || p.blur > 36 || p.reflection > 100 || p.border_opacity > 100 || p.shadow_intensity > 100 || p.corner_radius > 20 || !(30..=54).contains(&p.toolbar_height) || !(24..=40).contains(&p.tab_height) || !(90..=260).contains(&p.tab_width) || !["Segoe UI Variable", "Segoe UI", "Arial", "Calibri", "Verdana", "Georgia"].contains(&p.font_family.as_str()) || !(11..=17).contains(&p.font_size) || !(14..=22).contains(&p.icon_size) || !(50..=200).contains(&p.animation_speed) || !(320..=900).contains(&p.address_width) || !(24..=40).contains(&p.address_height) || p.toolbar_buttons.len() != toolbar_ids.len() || toolbar_ids.iter().any(|id| !p.toolbar_buttons.contains(&id.to_string())) || p.toolbar_hidden.iter().any(|id| !toolbar_ids.contains(&id.as_str())) || p.toolbar_zones.iter().any(|(id, zone)| !toolbar_ids.contains(&id.as_str()) || !["start", "end"].contains(&zone.as_str())) || p.custom_css.len() > 16_000 || p.custom_css.to_ascii_lowercase().contains("@import") || p.custom_css.to_ascii_lowercase().contains("url(") || p.shortcuts.len() > defaults.len() || p.page_inset > 16 || p.suspend_minutes > 240 || !["off", "basic", "balanced", "strict"].contains(&p.tracking_prevention.as_str()) || p.shortcuts.iter().any(|(action, key)| !defaults.contains_key(action) || !valid_shortcut(key)) || shortcut_values.windows(2).any(|pair| pair[0] == pair[1]) {
         return Err("Invalid appearance preferences".into());
     }
     Ok(())
@@ -126,10 +161,10 @@ fn validate_preferences(p: &BrowserPreferences) -> Result<(), String> {
 
 #[derive(Clone, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
-struct BrowserData { tabs: Vec<Tab>, active: Option<u64>, next_id: u64, bookmarks: Vec<Bookmark>, history: Vec<Bookmark>, #[serde(default)] recently_closed: Vec<ClosedTab>, theme: String, #[serde(default)] preferences: BrowserPreferences, #[serde(default)] blocked_requests: u64, #[serde(default)] permissions: HashMap<String, HashMap<String, String>> }
+struct BrowserData { tabs: Vec<Tab>, active: Option<u64>, next_id: u64, bookmarks: Vec<Bookmark>, history: Vec<Bookmark>, #[serde(default)] recently_closed: Vec<ClosedTab>, theme: String, #[serde(default)] preferences: BrowserPreferences, #[serde(default)] blocked_requests: u64, #[serde(default)] permissions: HashMap<String, HashMap<String, String>>, #[serde(default = "default_workspaces")] workspaces: Vec<Workspace>, #[serde(default)] active_workspace: u32, #[serde(default)] split: Option<[u64; 2]> }
 
 impl Default for BrowserData {
-    fn default() -> Self { Self { tabs: vec![], active: None, next_id: 1, bookmarks: vec![], history: vec![], recently_closed: vec![], theme: "system".into(), preferences: BrowserPreferences::default(), blocked_requests: 0, permissions: HashMap::new() } }
+    fn default() -> Self { Self { tabs: vec![], active: None, next_id: 1, bookmarks: vec![], history: vec![], recently_closed: vec![], theme: "system".into(), preferences: BrowserPreferences::default(), blocked_requests: 0, permissions: HashMap::new(), workspaces: default_workspaces(), active_workspace: 0, split: None } }
 }
 
 struct State(Arc<Mutex<BrowserData>>);
@@ -215,6 +250,14 @@ fn publish(app: &tauri::AppHandle) {
 fn allowed_external(url: &Url) -> bool {
     matches!(url.scheme(), "http" | "https")
         && !matches!(url.host_str(), Some("tauri.localhost" | "localhost" | "127.0.0.1" | "::1" | "[::1]"))
+}
+
+fn allowed_blob(url: &Url) -> bool {
+    url.scheme() == "blob" && Url::parse(url.path()).is_ok_and(|inner| allowed_external(&inner))
+}
+
+fn allowed_home_blob(url: &Url) -> bool {
+    url.scheme() == "blob" && Url::parse(url.path()).is_ok_and(|inner| matches!(inner.scheme(), "http" | "https") && inner.host_str() == Some("tauri.localhost"))
 }
 
 fn allowed_file(url: &Url) -> bool {
@@ -504,6 +547,13 @@ fn install_downloads(view: &tauri::Webview, app: &tauri::AppHandle, tab_id: u64)
                 let mut received = 0;
                 unsafe { operation.State(&mut status)?; let _ = operation.BytesReceived(&mut received); }
                 if status == COREWEBVIEW2_DOWNLOAD_STATE_COMPLETED || status == COREWEBVIEW2_DOWNLOAD_STATE_INTERRUPTED {
+                    if status == COREWEBVIEW2_DOWNLOAD_STATE_INTERRUPTED {
+                        let mut reason = COREWEBVIEW2_DOWNLOAD_INTERRUPT_REASON::default();
+                        match unsafe { operation.InterruptReason(&mut reason) } {
+                            Ok(()) => eprintln!("Download {id} interrupted: {reason:?}"),
+                            Err(error) => eprintln!("Download {id} interrupted; could not read reason: {error}"),
+                        }
+                    }
                     if let Ok(mut items) = finish_app.state::<DownloadState>().0.lock() {
                         if let Some(item) = items.iter_mut().find(|item| item.id == id) {
                             item.status = if status == COREWEBVIEW2_DOWNLOAD_STATE_COMPLETED { "completed" } else { "failed" }.into();
@@ -548,7 +598,12 @@ fn chrome_height(app: &tauri::AppHandle) -> f64 {
 
 fn sidebar_width(app: &tauri::AppHandle) -> f64 {
     if FULLSCREEN.load(Ordering::Relaxed) { return 0.0; }
-    app.state::<State>().0.lock().ok().map(|d| if d.preferences.layout == "vertical" { d.preferences.sidebar_width as f64 } else { 0.0 }).unwrap_or(0.0)
+    app.state::<State>().0.lock().ok().map(|d| if d.preferences.layout == "vertical" { if d.preferences.compact_sidebar { COMPACT_SIDEBAR_WIDTH } else { d.preferences.sidebar_width as f64 } } else { 0.0 }).unwrap_or(0.0)
+}
+
+/// The split pair is shown only while one of its tabs is active.
+fn visible_split(data: &BrowserData) -> Option<[u64; 2]> {
+    data.split.filter(|pair| data.active.is_some_and(|a| pair.contains(&a)) && pair.iter().all(|id| data.tabs.iter().any(|t| t.id == *id)))
 }
 
 fn layout_views(app: &tauri::AppHandle, window: &Window) -> Result<(), String> {
@@ -557,16 +612,145 @@ fn layout_views(app: &tauri::AppHandle, window: &Window) -> Result<(), String> {
     let top = chrome_height(app);
     let mode = PANEL_MODE.load(Ordering::Relaxed);
     let rail = panel_rail_width(size.width, sidebar);
+    let fullscreen = FULLSCREEN.load(Ordering::Relaxed);
+    let (inset, split) = app.state::<State>().0.lock().ok().map(|d| (if fullscreen { 0.0 } else { d.preferences.page_inset as f64 }, visible_split(&d))).unwrap_or((0.0, None));
     if let Some(chrome) = app.get_webview("chrome") {
-        chrome.set_size(LogicalSize::new(size.width, if mode != 0 || sidebar > 0.0 { size.height } else { top.max(1.0) })).map_err(|e| e.to_string())?;
+        chrome.set_size(LogicalSize::new(size.width, if mode != 0 || sidebar > 0.0 || inset > 0.0 { size.height } else { top.max(1.0) })).map_err(|e| e.to_string())?;
     }
+    let (x, y) = (sidebar + inset, top);
+    let width = (size.width - x - rail - inset).max(1.0);
+    let height = (size.height - y - inset).max(1.0);
+    let gap = inset.max(6.0);
+    let half = ((width - gap) / 2.0).floor().max(1.0);
     for view in window.webviews() {
-        if view.label().starts_with("tab-") {
-            view.set_position(LogicalPosition::new(sidebar, top)).map_err(|e| e.to_string())?;
-            view.set_size(LogicalSize::new((size.width - sidebar - rail).max(1.0), (size.height - top).max(1.0))).map_err(|e| e.to_string())?;
-        }
+        let Some(id) = view.label().strip_prefix("tab-").and_then(|v| v.parse::<u64>().ok()) else { continue };
+        let (px, pw) = match split {
+            Some([left, _]) if left == id => (x, half),
+            Some([_, right]) if right == id => (x + half + gap, (width - half - gap).max(1.0)),
+            _ => (x, width),
+        };
+        view.set_position(LogicalPosition::new(px, y)).map_err(|e| e.to_string())?;
+        view.set_size(LogicalSize::new(pw, height)).map_err(|e| e.to_string())?;
     }
     Ok(())
+}
+
+/// Shows the active tab (and its split partner) and hides the rest. Hidden tabs are
+/// remembered so the sleeper can suspend them after the configured delay.
+fn sync_views(app: &tauri::AppHandle) {
+    let page_covered = PANEL_MODE.load(Ordering::Relaxed) == 2;
+    let now = Instant::now();
+    let mut woke = false;
+    {
+        let state = app.state::<State>();
+        let Ok(mut data) = state.0.lock() else { return };
+        let pair = visible_split(&data);
+        let active = data.active;
+        let Ok(mut hidden) = HIDDEN_AT.lock() else { return };
+        for tab in data.tabs.iter_mut() {
+            let foreground = Some(tab.id) == active || pair.is_some_and(|p| p.contains(&tab.id));
+            let Some(view) = app.get_webview(&view_label(tab.id)) else { continue };
+            if foreground {
+                hidden.remove(&tab.id);
+                tab.suspended = false;
+                let _ = if page_covered { view.hide() } else { view.show() };
+            } else if !hidden.contains_key(&tab.id) {
+                let _ = view.hide();
+                hidden.insert(tab.id, now);
+                woke = true;
+            }
+        }
+    }
+    if woke { if let Some(tx) = SUSPEND_WAKE.get() { let _ = tx.send(()); } }
+}
+
+/// One sleeping thread suspends background tabs once they pass the idle delay.
+fn start_tab_sleeper(app: tauri::AppHandle) {
+    let (tx, rx) = std::sync::mpsc::channel::<()>();
+    if SUSPEND_WAKE.set(tx).is_err() { return; }
+    std::thread::spawn(move || loop {
+        let now = Instant::now();
+        let mut due = vec![];
+        let mut next: Option<Instant> = None;
+        if let Ok(data) = app.state::<State>().0.lock() {
+            let minutes = data.preferences.suspend_minutes as u64;
+            if minutes > 0 {
+                if let Ok(hidden) = HIDDEN_AT.lock() {
+                    for (id, since) in hidden.iter() {
+                        let Some(tab) = data.tabs.iter().find(|t| t.id == *id) else { continue };
+                        if tab.suspended || tab.audible || tab.url == HOME { continue; }
+                        let deadline = *since + Duration::from_secs(minutes * 60);
+                        if deadline <= now { due.push(*id); } else { next = Some(next.map_or(deadline, |n| n.min(deadline))); }
+                    }
+                }
+            }
+        }
+        #[cfg(windows)]
+        for id in due { suspend_tab(&app, id); }
+        let wait = match next { Some(at) => rx.recv_timeout(at.saturating_duration_since(Instant::now())).map(|_| ()).or_else(|e| if matches!(e, std::sync::mpsc::RecvTimeoutError::Timeout) { Ok(()) } else { Err(()) }), None => rx.recv().map_err(|_| ()) };
+        if wait.is_err() { break; }
+    });
+}
+
+#[cfg(windows)]
+fn suspend_tab(app: &tauri::AppHandle, id: u64) {
+    let Some(view) = app.get_webview(&view_label(id)) else { return };
+    let app = app.clone();
+    let _ = view.with_webview(move |platform| {
+        let result = (|| -> windows::core::Result<()> {
+            let core = unsafe { platform.controller().CoreWebView2()? }.cast::<ICoreWebView2_3>()?;
+            let app = app.clone();
+            let handler = TrySuspendCompletedHandler::create(Box::new(move |result, suspended| {
+                if result.is_ok() && suspended {
+                    if let Ok(mut data) = app.state::<State>().0.lock() {
+                        if let Some(tab) = data.tabs.iter_mut().find(|t| t.id == id) { tab.suspended = true; }
+                    }
+                    publish(&app);
+                }
+                Ok(())
+            }));
+            unsafe { core.TrySuspend(&handler) }
+        })();
+        if let Err(error) = result { eprintln!("Could not suspend tab {id}: {error}"); }
+    });
+}
+
+#[cfg(windows)]
+fn install_audio(view: &tauri::Webview, app: &tauri::AppHandle, id: u64) -> Result<(), String> {
+    let app = app.clone();
+    view.with_webview(move |platform| {
+        let result = (|| -> windows::core::Result<()> {
+            let core = unsafe { platform.controller().CoreWebView2()? }.cast::<ICoreWebView2_8>()?;
+            let app = app.clone();
+            let handler = IsDocumentPlayingAudioChangedEventHandler::create(Box::new(move |sender, _| {
+                let Some(sender) = sender else { return Ok(()) };
+                let sender = sender.cast::<ICoreWebView2_8>()?;
+                let mut playing = windows::core::BOOL::default();
+                unsafe { sender.IsDocumentPlayingAudio(&mut playing)?; }
+                if let Ok(mut data) = app.state::<State>().0.lock() {
+                    if let Some(tab) = data.tabs.iter_mut().find(|t| t.id == id) { tab.audible = playing.as_bool(); }
+                }
+                publish(&app);
+                Ok(())
+            }));
+            let mut token = 0;
+            unsafe { core.add_IsDocumentPlayingAudioChanged(&handler, &mut token) }
+        })();
+        if let Err(error) = result { eprintln!("Could not watch tab audio: {error}"); }
+    }).map_err(|e| e.to_string())
+}
+
+#[cfg(windows)]
+fn apply_tracking_prevention(view: &tauri::Webview, level: &str) {
+    let level = match level { "off" => COREWEBVIEW2_TRACKING_PREVENTION_LEVEL_NONE, "basic" => COREWEBVIEW2_TRACKING_PREVENTION_LEVEL_BASIC, "strict" => COREWEBVIEW2_TRACKING_PREVENTION_LEVEL_STRICT, _ => COREWEBVIEW2_TRACKING_PREVENTION_LEVEL_BALANCED };
+    let _ = view.with_webview(move |platform| {
+        let result = (|| -> windows::core::Result<()> {
+            let core = unsafe { platform.controller().CoreWebView2()? };
+            let profile: ICoreWebView2Profile3 = unsafe { core.cast::<ICoreWebView2_13>()?.Profile()? }.cast()?;
+            unsafe { profile.SetPreferredTrackingPreventionLevel(level) }
+        })();
+        if let Err(error) = result { eprintln!("Could not set tracking prevention: {error}"); }
+    });
 }
 
 fn open_tab(app: &tauri::AppHandle, window: &Window, address: String, private: bool, select: bool) -> Result<u64, String> {
@@ -577,17 +761,18 @@ fn open_tab(app: &tauri::AppHandle, window: &Window, address: String, private: b
         let id = data.next_id;
         data.next_id += 1;
         let old = data.active;
-        data.tabs.push(Tab { id, url: address.clone(), title: if is_home { "JammyOS".into() } else { address.clone() }, pinned: false, private, loading: !is_home, zoom: 1.0, favicon: String::new() });
+        let workspace = data.active_workspace;
+        data.tabs.push(Tab { id, url: address.clone(), title: if is_home { "JammyOS".into() } else { address.clone() }, pinned: false, private, loading: !is_home, zoom: 1.0, favicon: String::new(), muted: false, audible: false, workspace, suspended: false });
         if select { data.active = Some(id); }
         (id, old)
     };
+    let tracking = app.state::<State>().0.lock().map(|d| d.preferences.tracking_prevention.clone()).unwrap_or_else(|_| "balanced".into());
     let label = view_label(id);
     let app_nav = app.clone();
     let app_load = app.clone();
     let app_title = app.clone();
     let app_popup = app.clone();
     let window_popup = window.clone();
-    let app_download = app.clone();
     let file_tab = address.starts_with("file:");
     let builder = WebviewBuilder::new(&label, if is_home { WebviewUrl::App("newtab.html".into()) } else { WebviewUrl::External(Url::parse("about:blank").map_err(|e| e.to_string())?) })
         .browser_extensions_enabled(true)
@@ -603,9 +788,9 @@ fn open_tab(app: &tauri::AppHandle, window: &Window, address: String, private: b
                     });
                     return false;
                 }
-                return url.host_str() == Some("tauri.localhost") || url.scheme() == "tauri" || (cfg!(debug_assertions) && url.host_str() == Some("127.0.0.1") && url.port() == Some(1420));
+                return allowed_home_blob(url) || url.host_str() == Some("tauri.localhost") || url.scheme() == "tauri" || (cfg!(debug_assertions) && url.host_str() == Some("127.0.0.1") && url.port() == Some(1420));
             }
-            allowed_external(url) || (file_tab && allowed_file(url)) || url.as_str() == "about:blank"
+            allowed_external(url) || allowed_blob(url) || (file_tab && allowed_file(url)) || url.as_str() == "about:blank"
         })
         .on_page_load(move |view, payload| {
             let state = app_load.state::<State>();
@@ -640,14 +825,6 @@ fn open_tab(app: &tauri::AppHandle, window: &Window, address: String, private: b
                 std::thread::spawn(move || { let _ = open_tab(&app, &window, url.to_string(), private, true); });
             }
             NewWindowResponse::Deny
-        })
-        .on_download(move |_view, event| {
-            match event {
-                DownloadEvent::Requested { url, .. } => { let _ = app_download.emit_to("chrome", "download-started", url.to_string()); }
-                DownloadEvent::Finished { url, success, .. } => { let _ = app_download.emit_to("chrome", "download-finished", (url.to_string(), success)); }
-                _ => {}
-            }
-            true
         });
     let builder = if is_home { builder.on_permission_request(|_view, _kind| PermissionResponse::Deny) } else { builder };
     let view = match window.add_child(builder, LogicalPosition::new(sidebar_width(app), chrome_height(app)), view_size(window)?) {
@@ -670,11 +847,15 @@ fn open_tab(app: &tauri::AppHandle, window: &Window, address: String, private: b
     if !is_home { install_permissions(&view, app, private)?; }
     #[cfg(windows)]
     if !is_home { install_downloads(&view, app, id)?; }
+    #[cfg(windows)]
+    if !is_home { install_audio(&view, app, id)?; apply_tracking_prevention(&view, &tracking); }
+    #[cfg(not(windows))]
+    let _ = &tracking;
     if !is_home { view.navigate(Url::parse(&address).map_err(|e| e.to_string())?).map_err(|e| e.to_string())?; }
-    if select && PANEL_MODE.load(Ordering::Relaxed) != 2 {
-        if let Some(old) = old_active { if let Some(old_view) = app.get_webview(&view_label(old)) { let _ = old_view.hide(); } }
-        let _ = view.show();
-    } else { let _ = view.hide(); }
+    let _ = old_active;
+    remember_workspace_tab(app);
+    sync_views(app);
+    let _ = layout_views(app, window);
     publish(app);
     Ok(id)
 }
@@ -805,19 +986,188 @@ async fn new_tab(view: tauri::Webview, app: tauri::AppHandle, address: Option<St
     open_tab(&app, &window, addr, private.unwrap_or(false), true)
 }
 
+/// Records the active tab as the one to return to in its workspace.
+fn remember_workspace_tab(app: &tauri::AppHandle) {
+    if let Ok(mut data) = app.state::<State>().0.lock() {
+        let Some(active) = data.active else { return };
+        let Some(tab) = data.tabs.iter().find(|t| t.id == active) else { return };
+        if tab.pinned { return; }
+        let workspace = tab.workspace;
+        if let Some(w) = data.workspaces.iter_mut().find(|w| w.id == workspace) { w.last_tab = Some(active); }
+    }
+}
+
+/// Makes sure the active tab belongs to the active workspace (or is pinned), opening JammyOS if the workspace is empty.
+fn ensure_workspace_tab(app: &tauri::AppHandle) -> Result<(), String> {
+    let needs_home = {
+        let state = app.state::<State>();
+        let mut data = state.0.lock().map_err(|_| "Browser state unavailable")?;
+        let ws = data.active_workspace;
+        let current_ok = data.active.and_then(|a| data.tabs.iter().find(|t| t.id == a)).is_some_and(|t| t.workspace == ws && !t.pinned);
+        if current_ok { false } else {
+            let remembered = data.workspaces.iter().find(|w| w.id == ws).and_then(|w| w.last_tab).filter(|id| data.tabs.iter().any(|t| t.id == *id && t.workspace == ws && !t.pinned));
+            match remembered.or_else(|| data.tabs.iter().find(|t| t.workspace == ws && !t.pinned).map(|t| t.id)) {
+                Some(id) => { data.active = Some(id); false }
+                None => true,
+            }
+        }
+    };
+    if needs_home {
+        let window = app.get_window("main").ok_or("Browser window unavailable")?;
+        open_tab(app, &window, HOME.into(), false, true)?;
+    }
+    Ok(())
+}
+
+fn refresh_layout(app: &tauri::AppHandle) {
+    sync_views(app);
+    if let Some(window) = app.get_window("main") { let _ = layout_views(app, &window); }
+    publish(app);
+}
+
 #[tauri::command]
 fn activate_tab(view: tauri::Webview, app: tauri::AppHandle, id: u64) -> Result<(), String> {
     chrome_only(&view)?;
-    let old = {
+    {
         let state = app.state::<State>();
         let mut data = state.0.lock().map_err(|_| "Browser state unavailable")?;
-        if !data.tabs.iter().any(|t| t.id == id) { return Err("Tab not found".into()); }
-        let old = data.active;
+        let tab = data.tabs.iter().find(|t| t.id == id).ok_or("Tab not found")?;
+        let (pinned, workspace) = (tab.pinned, tab.workspace);
+        if !pinned { data.active_workspace = workspace; }
         data.active = Some(id);
-        old
+    }
+    remember_workspace_tab(&app);
+    refresh_layout(&app);
+    Ok(())
+}
+
+#[tauri::command]
+fn switch_workspace(view: tauri::Webview, app: tauri::AppHandle, id: u32) -> Result<(), String> {
+    chrome_only(&view)?;
+    {
+        let state = app.state::<State>();
+        let mut data = state.0.lock().map_err(|_| "Browser state unavailable")?;
+        if !data.workspaces.iter().any(|w| w.id == id) { return Err("Workspace not found".into()); }
+        data.active_workspace = id;
+    }
+    ensure_workspace_tab(&app)?;
+    refresh_layout(&app);
+    Ok(())
+}
+
+fn valid_workspace_name(name: &str) -> Result<String, String> {
+    let name = name.trim();
+    if name.is_empty() || name.chars().count() > 32 { return Err("Workspace names need 1 to 32 characters".into()); }
+    Ok(name.to_owned())
+}
+
+#[tauri::command]
+fn create_workspace(view: tauri::Webview, app: tauri::AppHandle, name: String, color: String) -> Result<u32, String> {
+    chrome_only(&view)?;
+    let name = valid_workspace_name(&name)?;
+    if !valid_hex(&color) { return Err("Invalid workspace colour".into()); }
+    let id = {
+        let state = app.state::<State>();
+        let mut data = state.0.lock().map_err(|_| "Browser state unavailable")?;
+        if data.workspaces.len() >= 12 { return Err("JBrowser supports up to 12 workspaces".into()); }
+        let id = data.workspaces.iter().map(|w| w.id).max().unwrap_or(0) + 1;
+        data.workspaces.push(Workspace { id, name, color, last_tab: None });
+        data.active_workspace = id;
+        id
     };
-    if let Some(old) = old { if let Some(v) = app.get_webview(&view_label(old)) { let _ = v.hide(); } }
-    if let Some(v) = app.get_webview(&view_label(id)) { v.show().map_err(|e| e.to_string())?; }
+    ensure_workspace_tab(&app)?;
+    refresh_layout(&app);
+    Ok(id)
+}
+
+#[tauri::command]
+fn update_workspace(view: tauri::Webview, app: tauri::AppHandle, id: u32, name: String, color: String) -> Result<(), String> {
+    chrome_only(&view)?;
+    let name = valid_workspace_name(&name)?;
+    if !valid_hex(&color) { return Err("Invalid workspace colour".into()); }
+    {
+        let state = app.state::<State>();
+        let mut data = state.0.lock().map_err(|_| "Browser state unavailable")?;
+        let workspace = data.workspaces.iter_mut().find(|w| w.id == id).ok_or("Workspace not found")?;
+        workspace.name = name;
+        workspace.color = color;
+    }
+    publish(&app);
+    Ok(())
+}
+
+/// Deleting a workspace never closes tabs: they move to the first remaining workspace.
+#[tauri::command]
+fn delete_workspace(view: tauri::Webview, app: tauri::AppHandle, id: u32) -> Result<(), String> {
+    chrome_only(&view)?;
+    {
+        let state = app.state::<State>();
+        let mut data = state.0.lock().map_err(|_| "Browser state unavailable")?;
+        if data.workspaces.len() <= 1 { return Err("Keep at least one workspace".into()); }
+        data.workspaces.retain(|w| w.id != id);
+        let fallback = data.workspaces[0].id;
+        for tab in data.tabs.iter_mut().filter(|t| t.workspace == id) { tab.workspace = fallback; }
+        if data.active_workspace == id { data.active_workspace = fallback; }
+    }
+    ensure_workspace_tab(&app)?;
+    refresh_layout(&app);
+    Ok(())
+}
+
+#[tauri::command]
+fn move_tab_to_workspace(view: tauri::Webview, app: tauri::AppHandle, id: u64, workspace: u32) -> Result<(), String> {
+    chrome_only(&view)?;
+    {
+        let state = app.state::<State>();
+        let mut data = state.0.lock().map_err(|_| "Browser state unavailable")?;
+        if !data.workspaces.iter().any(|w| w.id == workspace) { return Err("Workspace not found".into()); }
+        let tab = data.tabs.iter_mut().find(|t| t.id == id).ok_or("Tab not found")?;
+        tab.workspace = workspace;
+        if data.split.is_some_and(|p| p.contains(&id)) { data.split = None; }
+    }
+    ensure_workspace_tab(&app)?;
+    refresh_layout(&app);
+    Ok(())
+}
+
+/// Shows the active tab beside another tab, or leaves split view when it is already showing.
+#[tauri::command]
+fn toggle_split(view: tauri::Webview, app: tauri::AppHandle, partner: Option<u64>) -> Result<(), String> {
+    chrome_only(&view)?;
+    let open_partner = {
+        let state = app.state::<State>();
+        let mut data = state.0.lock().map_err(|_| "Browser state unavailable")?;
+        let active = data.active.ok_or("No active tab")?;
+        if visible_split(&data).is_some() && partner.is_none() { data.split = None; None }
+        else {
+            let ws = data.active_workspace;
+            let candidates: Vec<u64> = data.tabs.iter().filter(|t| t.id != active && (t.workspace == ws || t.pinned)).map(|t| t.id).collect();
+            let chosen = partner.filter(|p| *p != active && data.tabs.iter().any(|t| t.id == *p))
+                .or_else(|| { let at = data.tabs.iter().position(|t| t.id == active).unwrap_or(0); data.tabs.iter().skip(at + 1).map(|t| t.id).find(|id| candidates.contains(id)).or_else(|| candidates.last().copied()) });
+            match chosen { Some(other) => { data.split = Some([active, other]); None } None => Some(active) }
+        }
+    };
+    if let Some(left) = open_partner {
+        let window = app.get_window("main").ok_or("Browser window unavailable")?;
+        let right = open_tab(&app, &window, HOME.into(), false, true)?;
+        if let Ok(mut data) = app.state::<State>().0.lock() { data.split = Some([left, right]); }
+    }
+    refresh_layout(&app);
+    Ok(())
+}
+
+#[tauri::command]
+fn set_tab_muted(view: tauri::Webview, app: tauri::AppHandle, id: u64, muted: bool) -> Result<(), String> {
+    chrome_only(&view)?;
+    let tab = app.get_webview(&view_label(id)).ok_or("Tab not found")?;
+    #[cfg(windows)]
+    tab.with_webview(move |platform| {
+        let result = (|| -> windows::core::Result<()> { unsafe { platform.controller().CoreWebView2()?.cast::<ICoreWebView2_8>()?.SetIsMuted(muted) } })();
+        if let Err(error) = result { eprintln!("Could not change tab mute: {error}"); }
+    }).map_err(|e| e.to_string())?;
+    #[cfg(not(windows))]
+    let _ = tab;
+    if let Ok(mut data) = app.state::<State>().0.lock() { if let Some(tab) = data.tabs.iter_mut().find(|t| t.id == id) { tab.muted = muted; } }
     publish(&app);
     Ok(())
 }
@@ -835,13 +1185,27 @@ async fn close_tab(view: tauri::Webview, app: tauri::AppHandle, id: u64) -> Resu
             data.recently_closed.insert(0, ClosedTab { url: removed.url, title: removed.title, pinned: removed.pinned });
             data.recently_closed.truncate(20);
         }
-        if data.active == Some(id) { data.active = data.tabs.get(position.saturating_sub(1)).or_else(|| data.tabs.first()).map(|t| t.id); }
+        if data.split.is_some_and(|p| p.contains(&id)) {
+            let partner = data.split.and_then(|p| p.into_iter().find(|t| *t != id));
+            data.split = None;
+            if data.active == Some(id) { if let Some(p) = partner { data.active = Some(p); } }
+        }
+        if data.active == Some(id) {
+            let ws = data.active_workspace;
+            let in_workspace = |t: &Tab| t.workspace == ws && !t.pinned;
+            let at = position.min(data.tabs.len());
+            let next_active = data.tabs[..at].iter().rev().find(|t| in_workspace(t))
+                .or_else(|| data.tabs[at..].iter().find(|t| in_workspace(t)))
+                .map(|t| t.id);
+            data.active = next_active;
+        }
         data.active
     };
+    if let Ok(mut hidden) = HIDDEN_AT.lock() { hidden.remove(&id); }
     if let Some(v) = app.get_webview(&view_label(id)) { let _ = v.close(); }
-    if let Some(id) = next { if let Some(v) = app.get_webview(&view_label(id)) { let _ = v.show(); } }
-    else if let Some(window) = app.get_window("main") { open_tab(&app, &window, HOME.into(), false, true)?; }
-    publish(&app);
+    if next.is_none() { if let Some(window) = app.get_window("main") { open_tab(&app, &window, HOME.into(), false, true)?; } }
+    remember_workspace_tab(&app);
+    refresh_layout(&app);
     Ok(())
 }
 
@@ -1018,20 +1382,16 @@ fn set_panel_open(view: tauri::Webview, app: tauri::AppHandle, mode: String) -> 
     let window = app.get_window("main").ok_or("Browser window unavailable")?;
     let mode = match mode.as_str() {
         "none" => 0,
-        "menu" => 1,
+        "menu" | "tab-menu" => 1,
         "downloads" => 3,
-        "palette" | "settings" | "bookmarks" | "history" | "find" | "site-info" => 2,
+        "palette" | "settings" | "bookmarks" | "history" | "find" | "site-info" | "workspaces" => 2,
         _ => return Err("Invalid panel mode".into()),
     };
     PANEL_MODE.store(mode, Ordering::Relaxed);
     // Compact menu and downloads panels reserve a right rail. Full-page panels
     // hide the active page behind trusted chrome.
     layout_views(&app, &window)?;
-    if let Some(id) = app.state::<State>().0.lock().map_err(|_| "Browser state unavailable")?.active {
-        if let Some(tab) = app.get_webview(&view_label(id)) {
-            if mode == 2 { let _ = tab.hide(); } else { let _ = tab.show(); }
-        }
-    }
+    sync_views(&app);
     Ok(())
 }
 
@@ -1048,6 +1408,105 @@ fn window_action(view: tauri::Webview, app: tauri::AppHandle, action: String) ->
     }.map_err(|e| e.to_string())
 }
 
+/// Writes JBrowser's per-user browser registration for the running executable.
+/// It never touches UserChoice: Windows asks the user to confirm the default.
+#[cfg(windows)]
+fn register_browser() -> Result<(), String> {
+    use windows::Win32::System::Registry::{RegSetKeyValueW, HKEY_CURRENT_USER, REG_SZ};
+    use windows::Win32::UI::Shell::{SHChangeNotify, SHCNE_ASSOCCHANGED, SHCNF_IDLIST};
+    let exe = std::env::current_exe().map_err(|e| e.to_string())?.to_string_lossy().into_owned();
+    let dir = std::path::Path::new(&exe).parent().map(|p| p.to_string_lossy().into_owned()).unwrap_or_default();
+    let open = format!("\"{exe}\" \"%1\"");
+    let icon = format!("{exe},0");
+    let about = "A personal browser built around JammyOS".to_owned();
+    let caps = r"Software\Clients\StartMenuInternet\JBrowser\Capabilities";
+    let mut entries: Vec<(String, &str, String)> = vec![];
+    for (progid, title) in [("JBrowser.URL", "JBrowser web address"), ("JBrowser.HTML", "JBrowser HTML document")] {
+        let base = format!(r"Software\Classes\{progid}");
+        entries.push((base.clone(), "", title.into()));
+        entries.push((base.clone(), "AppUserModelId", "com.jammy.jbrowser".into()));
+        entries.push((format!(r"{base}\DefaultIcon"), "", icon.clone()));
+        entries.push((format!(r"{base}\shell\open\command"), "", open.clone()));
+        entries.push((format!(r"{base}\Application"), "ApplicationName", "JBrowser".into()));
+        entries.push((format!(r"{base}\Application"), "ApplicationDescription", about.clone()));
+        entries.push((format!(r"{base}\Application"), "ApplicationIcon", icon.clone()));
+    }
+    entries.push((r"Software\Classes\JBrowser.URL".into(), "URL Protocol", String::new()));
+    let fixed: Vec<(&str, &str, String)> = vec![
+        (r"Software\Classes\Applications\jbrowser.exe\shell\open\command", "", open.clone()),
+        (r"Software\Classes\Applications\jbrowser.exe\SupportedTypes", ".html", String::new()),
+        (r"Software\Classes\Applications\jbrowser.exe\SupportedTypes", ".htm", String::new()),
+        (r"Software\Microsoft\Windows\CurrentVersion\App Paths\jbrowser.exe", "", exe.clone()),
+        (r"Software\Microsoft\Windows\CurrentVersion\App Paths\jbrowser.exe", "Path", dir),
+        (r"Software\Clients\StartMenuInternet\JBrowser", "", "JBrowser".into()),
+        (r"Software\Clients\StartMenuInternet\JBrowser\DefaultIcon", "", icon.clone()),
+        (r"Software\Clients\StartMenuInternet\JBrowser\shell\open\command", "", format!("\"{exe}\"")),
+        (caps, "ApplicationName", "JBrowser".into()),
+        (caps, "ApplicationDescription", about),
+        (caps, "ApplicationIcon", icon),
+        (r"Software\Clients\StartMenuInternet\JBrowser\Capabilities\URLAssociations", "http", "JBrowser.URL".into()),
+        (r"Software\Clients\StartMenuInternet\JBrowser\Capabilities\URLAssociations", "https", "JBrowser.URL".into()),
+        (r"Software\Clients\StartMenuInternet\JBrowser\Capabilities\FileAssociations", ".html", "JBrowser.HTML".into()),
+        (r"Software\Clients\StartMenuInternet\JBrowser\Capabilities\FileAssociations", ".htm", "JBrowser.HTML".into()),
+        (r"Software\Clients\StartMenuInternet\JBrowser\Capabilities\StartMenu", "StartMenuInternet", "JBrowser".into()),
+        (r"Software\RegisteredApplications", "JBrowser", caps.into()),
+        (r"Software\Classes\http\OpenWithProgids", "JBrowser.URL", String::new()),
+        (r"Software\Classes\https\OpenWithProgids", "JBrowser.URL", String::new()),
+        (r"Software\Classes\.html\OpenWithProgids", "JBrowser.HTML", String::new()),
+        (r"Software\Classes\.htm\OpenWithProgids", "JBrowser.HTML", String::new()),
+    ];
+    entries.extend(fixed.into_iter().map(|(k, n, v)| (k.to_owned(), n, v)));
+    let wide = |s: &str| s.encode_utf16().chain(std::iter::once(0)).collect::<Vec<u16>>();
+    for (key, name, value) in entries {
+        let (key_w, name_w, value_w) = (wide(&key), wide(name), wide(&value));
+        let name_ptr = if name.is_empty() { PCWSTR::null() } else { PCWSTR::from_raw(name_w.as_ptr()) };
+        let status = unsafe { RegSetKeyValueW(HKEY_CURRENT_USER, PCWSTR::from_raw(key_w.as_ptr()), name_ptr, REG_SZ.0, Some(value_w.as_ptr().cast()), (value_w.len() * 2) as u32) };
+        if status.is_err() { return Err(format!("Could not write browser registration ({key}): {status:?}")); }
+    }
+    unsafe { SHChangeNotify(SHCNE_ASSOCCHANGED, SHCNF_IDLIST, None, None); }
+    Ok(())
+}
+
+#[cfg(windows)]
+fn read_user_string(key: &str, name: &str) -> Option<String> {
+    use windows::Win32::System::Registry::{RegGetValueW, HKEY_CURRENT_USER, RRF_RT_REG_SZ};
+    let wide = |s: &str| s.encode_utf16().chain(std::iter::once(0)).collect::<Vec<u16>>();
+    let (key_w, name_w) = (wide(key), wide(name));
+    let mut buffer = vec![0u16; 512];
+    let mut size = (buffer.len() * 2) as u32;
+    let status = unsafe { RegGetValueW(HKEY_CURRENT_USER, PCWSTR::from_raw(key_w.as_ptr()), PCWSTR::from_raw(name_w.as_ptr()), RRF_RT_REG_SZ, None, Some(buffer.as_mut_ptr().cast()), Some(&mut size)) };
+    if status.is_err() { return None; }
+    let len = (size as usize / 2).saturating_sub(1).min(buffer.len());
+    Some(String::from_utf16_lossy(&buffer[..len]))
+}
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+struct DefaultBrowserStatus { registered: bool, current_executable: bool, is_default: bool }
+
+#[tauri::command]
+fn default_browser_status(view: tauri::Webview) -> Result<DefaultBrowserStatus, String> {
+    chrome_only(&view)?;
+    #[cfg(windows)]
+    {
+        let registered = read_user_string(r"Software\RegisteredApplications", "JBrowser").is_some();
+        let exe = std::env::current_exe().map(|p| p.to_string_lossy().to_lowercase()).unwrap_or_default();
+        let current_executable = read_user_string(r"Software\Classes\JBrowser.URL\shell\open\command", "").is_some_and(|cmd| cmd.to_lowercase().contains(&exe));
+        let is_default = read_user_string(r"Software\Microsoft\Windows\Shell\Associations\UrlAssociations\https\UserChoice", "ProgId").is_some_and(|id| id == "JBrowser.URL");
+        return Ok(DefaultBrowserStatus { registered, current_executable, is_default });
+    }
+    #[allow(unreachable_code)]
+    Ok(DefaultBrowserStatus { registered: false, current_executable: false, is_default: false })
+}
+
+#[tauri::command]
+fn make_default_browser(view: tauri::Webview) -> Result<(), String> {
+    chrome_only(&view)?;
+    #[cfg(windows)]
+    register_browser()?;
+    open_default_apps(view)
+}
+
 #[tauri::command]
 fn open_default_apps(view: tauri::Webview) -> Result<(), String> {
     chrome_only(&view)?;
@@ -1061,14 +1520,25 @@ fn open_default_apps(view: tauri::Webview) -> Result<(), String> {
 fn set_preferences(view: tauri::Webview, app: tauri::AppHandle, preferences: BrowserPreferences) -> Result<(), String> {
     chrome_only(&view)?;
     validate_preferences(&preferences)?;
-    let relayout = {
+    let (relayout, tracking, sleep_changed) = {
         let state = app.state::<State>();
         let mut data = state.0.lock().map_err(|_| "Browser state unavailable")?;
-        let changed = data.preferences.layout != preferences.layout || data.preferences.sidebar_width != preferences.sidebar_width || data.preferences.show_address != preferences.show_address || data.preferences.toolbar_height != preferences.toolbar_height;
+        let old = &data.preferences;
+        let changed = old.layout != preferences.layout || old.sidebar_width != preferences.sidebar_width || old.show_address != preferences.show_address || old.toolbar_height != preferences.toolbar_height || old.compact_sidebar != preferences.compact_sidebar || old.page_inset != preferences.page_inset;
+        let tracking = (old.tracking_prevention != preferences.tracking_prevention).then(|| preferences.tracking_prevention.clone());
+        let sleep_changed = old.suspend_minutes != preferences.suspend_minutes;
         data.preferences = preferences;
-        changed
+        (changed, tracking, sleep_changed)
     };
     if relayout { if let Some(window) = app.get_window("main") { layout_views(&app, &window)?; } }
+    #[cfg(windows)]
+    if let Some(level) = tracking {
+        // Tracking prevention is per profile; one normal and one private view is enough, but applying to each is cheap.
+        for view in app.webviews().into_values().filter(|v| v.label().starts_with("tab-")) { apply_tracking_prevention(&view, &level); }
+    }
+    #[cfg(not(windows))]
+    let _ = tracking;
+    if sleep_changed { if let Some(tx) = SUSPEND_WAKE.get() { let _ = tx.send(()); } }
     publish(&app);
     Ok(())
 }
@@ -1085,6 +1555,25 @@ fn export_preferences(view: tauri::Webview, app: tauri::AppHandle) -> Result<Pre
 #[derive(Serialize)]
 #[serde(rename_all = "camelCase")]
 struct ExtensionPreview { path: String, name: String, version: String, permissions: Vec<String> }
+
+#[cfg(windows)]
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+struct InstalledExtension { id: String, name: String, enabled: bool }
+
+#[cfg(windows)]
+fn installed_extension(extension: &ICoreWebView2BrowserExtension) -> Result<InstalledExtension, String> {
+    let read_string = |getter: unsafe fn(&ICoreWebView2BrowserExtension, *mut PWSTR) -> windows::core::Result<()>| -> Result<String, String> {
+        let mut raw = PWSTR::null();
+        unsafe { getter(extension, &mut raw).map_err(|e| e.to_string())?; }
+        Ok(take_pwstr(raw))
+    };
+    let id = read_string(ICoreWebView2BrowserExtension::Id)?;
+    let name = read_string(ICoreWebView2BrowserExtension::Name)?;
+    let mut enabled = windows::core::BOOL::default();
+    unsafe { extension.IsEnabled(&mut enabled).map_err(|e| e.to_string())?; }
+    Ok(InstalledExtension { id, name, enabled: enabled.as_bool() })
+}
 
 #[cfg(windows)]
 fn preview_extension(path: &std::path::Path) -> Result<ExtensionPreview, String> {
@@ -1134,6 +1623,36 @@ fn pick_extension_folder(view: tauri::Webview) -> Result<ExtensionPreview, Strin
 
 #[cfg(windows)]
 #[tauri::command]
+async fn list_extensions(view: tauri::Webview, app: tauri::AppHandle) -> Result<Vec<InstalledExtension>, String> {
+    chrome_only(&view)?;
+    let id = app.state::<State>().0.lock().map_err(|_| "Browser state unavailable")?.tabs.iter().find(|tab| !tab.private && tab.url != HOME).map(|tab| tab.id).ok_or("Open a normal website tab to view its extensions")?;
+    let tab = app.get_webview(&view_label(id)).ok_or("Website tab is unavailable")?;
+    let (tx, rx) = std::sync::mpsc::channel::<Result<Vec<InstalledExtension>, String>>();
+    tab.with_webview(move |platform| {
+        let tx_init = tx.clone();
+        let result = (|| {
+            let core = unsafe { platform.controller().CoreWebView2()? };
+            let profile: ICoreWebView2Profile7 = unsafe { core.cast::<ICoreWebView2_13>()?.Profile()? }.cast()?;
+            let handler = ProfileGetBrowserExtensionsCompletedHandler::create(Box::new(move |result, extensions| {
+                let outcome = result.map_err(|e| e.to_string()).and_then(|_| {
+                    let extensions = extensions.ok_or("WebView2 returned no extension list".to_owned())?;
+                    let mut count = 0;
+                    unsafe { extensions.Count(&mut count).map_err(|e| e.to_string())?; }
+                    (0..count).map(|index| unsafe { extensions.GetValueAtIndex(index).map_err(|e| e.to_string()) }.and_then(|extension| installed_extension(&extension))).collect()
+                });
+                let _ = tx.send(outcome);
+                Ok(())
+            }));
+            unsafe { profile.GetBrowserExtensions(&handler) }
+        })();
+        if let Err(error) = result { let _ = tx_init.send(Err(error.to_string())); }
+    }).map_err(|e| e.to_string())?;
+    tauri::async_runtime::spawn_blocking(move || rx.recv_timeout(std::time::Duration::from_secs(20)).map_err(|e| e.to_string())?)
+        .await.map_err(|e| e.to_string())?
+}
+
+#[cfg(windows)]
+#[tauri::command]
 async fn load_unpacked_extension(view: tauri::Webview, app: tauri::AppHandle, path: String) -> Result<String, String> {
     chrome_only(&view)?;
     let preview = preview_extension(std::path::Path::new(&path))?;
@@ -1164,11 +1683,111 @@ async fn load_unpacked_extension(view: tauri::Webview, app: tauri::AppHandle, pa
         .await.map_err(|e| e.to_string())?
 }
 
+#[cfg(windows)]
+#[tauri::command]
+async fn remove_extension(view: tauri::Webview, app: tauri::AppHandle, extension_id: String) -> Result<(), String> {
+    chrome_only(&view)?;
+    let id = app.state::<State>().0.lock().map_err(|_| "Browser state unavailable")?.tabs.iter().find(|tab| !tab.private && tab.url != HOME).map(|tab| tab.id).ok_or("Open a normal website tab to remove extensions")?;
+    let tab = app.get_webview(&view_label(id)).ok_or("Website tab is unavailable")?;
+    let (tx, rx) = std::sync::mpsc::channel::<Result<(), String>>();
+    let ext_id = extension_id.clone();
+    tab.with_webview(move |platform| {
+        let tx_init = tx.clone();
+        let tx_outer = tx.clone();
+        let result = (|| {
+            let core = unsafe { platform.controller().CoreWebView2()? };
+            let profile: ICoreWebView2Profile7 = unsafe { core.cast::<ICoreWebView2_13>()?.Profile()? }.cast()?;
+            let handler = webview2_com::ProfileGetBrowserExtensionsCompletedHandler::create(Box::new(move |result, extensions| {
+                let outcome = result.map_err(|e| e.to_string()).and_then(|_| {
+                    let extensions = extensions.ok_or("WebView2 returned no extension list".to_owned())?;
+                    let mut count = 0;
+                    unsafe { extensions.Count(&mut count).map_err(|e| e.to_string())?; }
+                    for index in 0..count {
+                        let ext = unsafe { extensions.GetValueAtIndex(index).map_err(|e| e.to_string())? };
+                        let mut raw = PWSTR::null();
+                        unsafe { ext.Id(&mut raw).map_err(|e| e.to_string())?; }
+                        let id = webview2_com::take_pwstr(raw);
+                        if id == ext_id {
+                            let tx = tx.clone();
+                            let remove_handler = BrowserExtensionRemoveCompletedHandler::create(Box::new(move |result| {
+                                let outcome = result.map_err(|e| e.to_string()).map(|_| ());
+                                let _ = tx.send(outcome);
+                                Ok(())
+                            }));
+                            unsafe { ext.Remove(&remove_handler).map_err(|e| e.to_string())?; }
+                            return Ok(());
+                        }
+                    }
+                    Err("Extension not found".into())
+                });
+                // On success the remove/enable completion handler reports the result.
+                if let Err(error) = outcome { let _ = tx_outer.send(Err(error)); }
+                Ok(())
+            }));
+            unsafe { profile.GetBrowserExtensions(&handler) }
+        })();
+        if let Err(error) = result { let _ = tx_init.send(Err(error.to_string())); }
+    }).map_err(|e| e.to_string())?;
+    tauri::async_runtime::spawn_blocking(move || rx.recv_timeout(std::time::Duration::from_secs(20)).map_err(|e| e.to_string())?)
+        .await.map_err(|e| e.to_string())?
+}
+
+#[cfg(windows)]
+#[tauri::command]
+async fn set_extension_enabled(view: tauri::Webview, app: tauri::AppHandle, extension_id: String, enabled: bool) -> Result<(), String> {
+    chrome_only(&view)?;
+    let id = app.state::<State>().0.lock().map_err(|_| "Browser state unavailable")?.tabs.iter().find(|tab| !tab.private && tab.url != HOME).map(|tab| tab.id).ok_or("Open a normal website tab to manage extensions")?;
+    let tab = app.get_webview(&view_label(id)).ok_or("Website tab is unavailable")?;
+    let (tx, rx) = std::sync::mpsc::channel::<Result<(), String>>();
+    let ext_id = extension_id.clone();
+    tab.with_webview(move |platform| {
+        let tx_init = tx.clone();
+        let tx_outer = tx.clone();
+        let result = (|| {
+            let core = unsafe { platform.controller().CoreWebView2()? };
+            let profile: ICoreWebView2Profile7 = unsafe { core.cast::<ICoreWebView2_13>()?.Profile()? }.cast()?;
+            let handler = webview2_com::ProfileGetBrowserExtensionsCompletedHandler::create(Box::new(move |result, extensions| {
+                let outcome = result.map_err(|e| e.to_string()).and_then(|_| {
+                    let extensions = extensions.ok_or("WebView2 returned no extension list".to_owned())?;
+                    let mut count = 0;
+                    unsafe { extensions.Count(&mut count).map_err(|e| e.to_string())?; }
+                    for index in 0..count {
+                        let ext = unsafe { extensions.GetValueAtIndex(index).map_err(|e| e.to_string())? };
+                        let mut raw = PWSTR::null();
+                        unsafe { ext.Id(&mut raw).map_err(|e| e.to_string())?; }
+                        let id = webview2_com::take_pwstr(raw);
+                        if id == ext_id {
+                            let tx = tx.clone();
+                            let enable_handler = BrowserExtensionEnableCompletedHandler::create(Box::new(move |result| {
+                                let outcome = result.map_err(|e| e.to_string()).map(|_| ());
+                                let _ = tx.send(outcome);
+                                Ok(())
+                            }));
+                            unsafe { ext.Enable(enabled, &enable_handler).map_err(|e| e.to_string())?; }
+                            return Ok(());
+                        }
+                    }
+                    Err("Extension not found".into())
+                });
+                // On success the remove/enable completion handler reports the result.
+                if let Err(error) = outcome { let _ = tx_outer.send(Err(error)); }
+                Ok(())
+            }));
+            unsafe { profile.GetBrowserExtensions(&handler) }
+        })();
+        if let Err(error) = result { let _ = tx_init.send(Err(error.to_string())); }
+    }).map_err(|e| e.to_string())?;
+    tauri::async_runtime::spawn_blocking(move || rx.recv_timeout(std::time::Duration::from_secs(20)).map_err(|e| e.to_string())?)
+        .await.map_err(|e| e.to_string())?
+}
+
 #[tauri::command]
 fn import_preferences(view: tauri::Webview, app: tauri::AppHandle, payload: PreferenceBundle) -> Result<(), String> {
     chrome_only(&view)?;
+    let mut payload = payload;
     if payload.format_version != 1 && payload.format_version != 2 { return Err("Unsupported settings file version".into()); }
     if !["system", "light", "dark"].contains(&payload.theme.as_str()) { return Err("Invalid theme in settings file".into()); }
+    normalize_preferences(&mut payload.preferences);
     validate_preferences(&payload.preferences)?;
     if payload.bookmarks.len() > 5000 || payload.bookmarks.iter().any(|b| b.title.len() > 300 || b.url.len() > 2048 || !Url::parse(&b.url).is_ok_and(|u| allowed_external(&u))) {
         return Err("Invalid bookmarks in settings file".into());
@@ -1206,12 +1825,15 @@ pub fn run() {
         .manage(FilterState(Arc::new(RwLock::new(Arc::new(load_filters())))))
         .manage(PrivatePermissions(Arc::new(Mutex::new(HashMap::new()))))
         .manage(DownloadState(Arc::new(Mutex::new(Vec::new()))))
-        .invoke_handler(tauri::generate_handler![snapshot, get_site_permissions, set_site_permission, list_downloads, download_action, update_filter_lists, new_tab, activate_tab, close_tab, reopen_closed, navigate, page_action, pin_tab, move_tab, toggle_bookmark, set_tab_zoom, toggle_fullscreen, exit_fullscreen, find_in_page, set_theme, set_preferences, set_panel_open, window_action, open_default_apps, export_preferences, import_preferences, pick_extension_folder, load_unpacked_extension])
+        .invoke_handler(tauri::generate_handler![snapshot, get_site_permissions, set_site_permission, list_downloads, download_action, update_filter_lists, new_tab, activate_tab, close_tab, reopen_closed, navigate, page_action, pin_tab, move_tab, toggle_bookmark, set_tab_zoom, toggle_fullscreen, exit_fullscreen, find_in_page, set_theme, set_preferences, set_panel_open, window_action, open_default_apps, export_preferences, import_preferences, pick_extension_folder, list_extensions, load_unpacked_extension, remove_extension, set_extension_enabled, switch_workspace, create_workspace, update_workspace, delete_workspace, move_tab_to_workspace, toggle_split, set_tab_muted, default_browser_status, make_default_browser])
         .setup(|app| {
             let handle = app.handle().clone();
             let mut saved = data_path(&handle).ok().and_then(|p| fs::read(p).ok()).and_then(|b| serde_json::from_slice::<BrowserData>(&b).ok()).unwrap_or_default();
             saved.history.retain(|h| Url::parse(&h.url).is_ok_and(|u| allowed_external(&u)));
             saved.bookmarks.retain(|b| Url::parse(&b.url).is_ok_and(|u| allowed_external(&u)));
+            normalize_data(&mut saved);
+            saved.split = None;
+            if validate_preferences(&saved.preferences).is_err() { saved.preferences = BrowserPreferences::default(); }
             let restore_active = saved.active;
             let restore = saved.tabs.clone();
             saved.tabs.clear();
@@ -1248,10 +1870,8 @@ pub fn run() {
                     if let Ok(url) = parse_input(&tab.url) {
                         if let Ok(id) = open_tab(&restore_app, &restore_window, url, false, true) {
                             opened = true;
-                            if tab.pinned {
-                                if let Ok(mut data) = restore_app.state::<State>().0.lock() {
-                                    if let Some(new_tab) = data.tabs.iter_mut().find(|t| t.id == id) { new_tab.pinned = true; }
-                                }
+                            if let Ok(mut data) = restore_app.state::<State>().0.lock() {
+                                if let Some(new_tab) = data.tabs.iter_mut().find(|t| t.id == id) { new_tab.pinned = tab.pinned; new_tab.workspace = tab.workspace; }
                             }
                             if tab.zoom.is_finite() && (0.5..=2.0).contains(&tab.zoom) {
                                 if let Some(view) = restore_app.get_webview(&view_label(id)) { let _ = view.set_zoom(tab.zoom); }
@@ -1266,17 +1886,28 @@ pub fn run() {
                 if !opened { let _ = open_tab(&restore_app, &restore_window, HOME.into(), false, true); }
                 if let Ok(mut data) = restore_app.state::<State>().0.lock() { data.tabs.sort_by_key(|tab| !tab.pinned); }
                 if let Some(id) = selected {
-                    let old = {
-                        let state = restore_app.state::<State>();
-                        let mut data = state.0.lock().ok();
-                        data.as_mut().and_then(|d| { let old = d.active; d.active = Some(id); old })
-                    };
-                    if let Some(old) = old { if old != id { if let Some(v) = restore_app.get_webview(&view_label(old)) { let _ = v.hide(); } } }
-                    if let Some(v) = restore_app.get_webview(&view_label(id)) { let _ = v.show(); }
+                    if let Ok(mut data) = restore_app.state::<State>().0.lock() {
+                        data.active = Some(id);
+                        if let Some(ws) = data.tabs.iter().find(|t| t.id == id && !t.pinned).map(|t| t.workspace) { data.active_workspace = ws; }
+                    }
                 }
+                let _ = ensure_workspace_tab(&restore_app);
                 if let Some(address) = launch { let _ = open_tab(&restore_app, &restore_window, address, false, true); }
-                publish(&restore_app);
+                remember_workspace_tab(&restore_app);
+                refresh_layout(&restore_app);
             });
+            start_tab_sleeper(handle.clone());
+            // Repair a missing or stale per-user browser registration for installed builds.
+            #[cfg(windows)]
+            if !cfg!(debug_assertions) {
+                std::thread::spawn(|| {
+                    let exe = std::env::current_exe().map(|p| p.to_string_lossy().to_lowercase()).unwrap_or_default();
+                    let current = read_user_string(r"Software\Classes\JBrowser.URL\shell\open\command", "").is_some_and(|cmd| cmd.to_lowercase().contains(&exe));
+                    if !current || read_user_string(r"Software\RegisteredApplications", "JBrowser").is_none() {
+                        if let Err(error) = register_browser() { eprintln!("{error}"); }
+                    }
+                });
+            }
             Ok(())
         })
         .run(tauri::generate_context!())
@@ -1303,5 +1934,21 @@ mod tests {
         assert_eq!(preferences.material, "liquid");
         assert!(preferences.shortcuts.contains_key("fullscreen"));
         validate_preferences(&preferences).unwrap();
+    }
+
+    #[test]
+    fn older_saved_data_gains_new_shortcuts_and_a_workspace() {
+        // A 0.3.x file: the original 21 shortcuts, no workspaces, tabs without workspace ids.
+        let mut old = BrowserPreferences::default();
+        for action in ["split-view", "toggle-sidebar", "mute-tab", "next-workspace", "previous-workspace"] { old.shortcuts.remove(action); }
+        old.shortcuts.insert("palette".into(), "ctrl+shift+s".into()); // user reused a chord that is now a default
+        let json = serde_json::json!({ "tabs": [{ "id": 4, "url": "https://example.org/", "title": "Example", "pinned": false, "private": false, "loading": false }], "active": 4, "nextId": 5, "bookmarks": [], "history": [], "theme": "system", "preferences": old });
+        let mut data: BrowserData = serde_json::from_value(json).unwrap();
+        normalize_data(&mut data);
+        assert_eq!(data.workspaces.len(), 1);
+        assert_eq!(data.tabs[0].workspace, data.workspaces[0].id);
+        assert!(data.preferences.shortcuts.contains_key("mute-tab"));
+        assert!(!data.preferences.shortcuts.contains_key("split-view"), "a taken chord is not reassigned");
+        validate_preferences(&data.preferences).unwrap();
     }
 }
