@@ -4,6 +4,8 @@ JBrowser is a personal Windows browser built with Tauri 2, Rust, TypeScript, Vit
 
 ## Install and develop
 
+See [INSTALL.md](INSTALL.md) for the full step-by-step installation guide.
+
 Run the x64 installer in `release/`. It includes the WebView2 offline installer, so the destination PC does not need Rust, Node.js or Visual Studio. The previous V1 installer is kept in `release/backup/`.
 
 For development on Windows, install Node.js, Rust/Cargo, Visual Studio C++ tools and WebView2, then run:
