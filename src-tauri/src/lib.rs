@@ -13,7 +13,7 @@ use windows::core::{w, Interface, PCWSTR, PWSTR};
 #[cfg(windows)]
 use webview2_com::{AddScriptToExecuteOnDocumentCreatedCompletedHandler, FrameCreatedEventHandler, Microsoft::Web::WebView2::Win32::ICoreWebView2Frame2};
 #[cfg(windows)]
-use webview2_com::{ProfileAddBrowserExtensionCompletedHandler, ProfileGetBrowserExtensionsCompletedHandler, BrowserExtensionEnableCompletedHandler, BrowserExtensionRemoveCompletedHandler, IsDocumentPlayingAudioChangedEventHandler, TrySuspendCompletedHandler, Microsoft::Web::WebView2::Win32::{ICoreWebView2BrowserExtension, ICoreWebView2Profile3, ICoreWebView2Profile7, ICoreWebView2_3, ICoreWebView2_8, COREWEBVIEW2_TRACKING_PREVENTION_LEVEL_NONE, COREWEBVIEW2_TRACKING_PREVENTION_LEVEL_BASIC, COREWEBVIEW2_TRACKING_PREVENTION_LEVEL_BALANCED, COREWEBVIEW2_TRACKING_PREVENTION_LEVEL_STRICT}};
+use webview2_com::{ClearBrowsingDataCompletedHandler, ProfileAddBrowserExtensionCompletedHandler, ProfileGetBrowserExtensionsCompletedHandler, BrowserExtensionEnableCompletedHandler, BrowserExtensionRemoveCompletedHandler, IsDocumentPlayingAudioChangedEventHandler, TrySuspendCompletedHandler, Microsoft::Web::WebView2::Win32::{ICoreWebView2BrowserExtension, ICoreWebView2Profile2, ICoreWebView2Profile3, ICoreWebView2Profile7, COREWEBVIEW2_BROWSING_DATA_KINDS_DISK_CACHE, ICoreWebView2_3, ICoreWebView2_8, COREWEBVIEW2_TRACKING_PREVENTION_LEVEL_NONE, COREWEBVIEW2_TRACKING_PREVENTION_LEVEL_BASIC, COREWEBVIEW2_TRACKING_PREVENTION_LEVEL_BALANCED, COREWEBVIEW2_TRACKING_PREVENTION_LEVEL_STRICT}};
 #[cfg(windows)]
 use windows::Win32::{System::Com::{CoCreateInstance, CoTaskMemFree, CLSCTX_INPROC_SERVER}, UI::Shell::{FileOpenDialog, IFileOpenDialog, FOS_PICKFOLDERS, SIGDN_FILESYSPATH}};
 
@@ -1762,6 +1762,82 @@ fn pick_extension_folder(view: tauri::Webview) -> Result<ExtensionPreview, Strin
     }
 }
 
+// ---------- Cache cleaner ----------
+// Only disk caches are touched: cookies, logins, history, bookmarks and site settings stay.
+const CACHE_SUBDIRS: [&str; 6] = ["Cache", "Code Cache", "GPUCache", "DawnGraphiteCache", "DawnWebGPUCache", "Service Worker/CacheStorage"];
+const CACHE_ROOT_DIRS: [&str; 3] = ["GrShaderCache", "ShaderCache", "GPUPersistentCache"];
+
+fn dir_size(path: &std::path::Path) -> u64 {
+    let Ok(entries) = fs::read_dir(path) else { return 0 };
+    entries.flatten().map(|entry| match entry.file_type() {
+        Ok(kind) if kind.is_dir() => dir_size(&entry.path()),
+        Ok(kind) if kind.is_file() => entry.metadata().map(|m| m.len()).unwrap_or(0),
+        _ => 0,
+    }).sum()
+}
+
+fn cache_bytes(app: &tauri::AppHandle) -> u64 {
+    let Ok(base) = app.path().app_local_data_dir() else { return 0 };
+    let root = base.join("EBWebView");
+    let mut total: u64 = CACHE_ROOT_DIRS.iter().map(|name| dir_size(&root.join(name))).sum();
+    if let Ok(entries) = fs::read_dir(&root) {
+        for entry in entries.flatten() {
+            let path = entry.path();
+            if path.is_dir() && entry.file_name().to_string_lossy().starts_with("WV2Profile_") {
+                total += CACHE_SUBDIRS.iter().map(|name| dir_size(&path.join(name))).sum::<u64>();
+            }
+        }
+    }
+    total
+}
+
+#[tauri::command]
+async fn cache_size(view: tauri::Webview, app: tauri::AppHandle) -> Result<u64, String> {
+    chrome_only(&view)?;
+    tauri::async_runtime::spawn_blocking(move || cache_bytes(&app)).await.map_err(|e| e.to_string())
+}
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+struct CacheReport { before: u64, after: u64, profiles: u32 }
+
+#[cfg(windows)]
+#[tauri::command]
+async fn clear_cache(view: tauri::Webview, app: tauri::AppHandle) -> Result<CacheReport, String> {
+    chrome_only(&view)?;
+    // One live WebView per profile (home, normal, private) is enough to reach that profile's cache.
+    let labels: Vec<String> = {
+        let state = app.state::<State>();
+        let guard = state.0.lock().map_err(|_| "Browser state unavailable")?;
+        let mut seen = [false; 3];
+        guard.tabs.iter().filter(|tab| {
+            let slot = if tab.url == HOME { 0 } else if tab.private { 2 } else { 1 };
+            !std::mem::replace(&mut seen[slot], true)
+        }).map(|tab| view_label(tab.id)).collect()
+    };
+    let before = { let app = app.clone(); tauri::async_runtime::spawn_blocking(move || cache_bytes(&app)).await.map_err(|e| e.to_string())? };
+    let mut cleared = 0u32;
+    for label in labels {
+        let Some(tab) = app.get_webview(&label) else { continue };
+        let (tx, rx) = std::sync::mpsc::channel::<Result<(), String>>();
+        tab.with_webview(move |platform| {
+            let tx_init = tx.clone();
+            let result = (|| {
+                let core = unsafe { platform.controller().CoreWebView2()? };
+                let profile: ICoreWebView2Profile2 = unsafe { core.cast::<ICoreWebView2_13>()?.Profile()? }.cast()?;
+                let handler = ClearBrowsingDataCompletedHandler::create(Box::new(move |result| { let _ = tx.send(result.map_err(|e| e.to_string())); Ok(()) }));
+                unsafe { profile.ClearBrowsingData(COREWEBVIEW2_BROWSING_DATA_KINDS_DISK_CACHE, &handler) }
+            })();
+            if let Err(error) = result { let _ = tx_init.send(Err(error.to_string())); }
+        }).map_err(|e| e.to_string())?;
+        tauri::async_runtime::spawn_blocking(move || rx.recv_timeout(std::time::Duration::from_secs(120)).map_err(|e| e.to_string())?)
+            .await.map_err(|e| e.to_string())??;
+        cleared += 1;
+    }
+    let after = { let app = app.clone(); tauri::async_runtime::spawn_blocking(move || cache_bytes(&app)).await.map_err(|e| e.to_string())? };
+    Ok(CacheReport { before, after, profiles: cleared })
+}
+
 #[cfg(windows)]
 #[tauri::command]
 async fn list_extensions(view: tauri::Webview, app: tauri::AppHandle) -> Result<Vec<InstalledExtension>, String> {
@@ -1966,7 +2042,7 @@ pub fn run() {
         .manage(FilterState(Arc::new(RwLock::new(Arc::new(load_filters())))))
         .manage(PrivatePermissions(Arc::new(Mutex::new(HashMap::new()))))
         .manage(DownloadState(Arc::new(Mutex::new(Vec::new()))))
-        .invoke_handler(tauri::generate_handler![snapshot, get_site_permissions, set_site_permission, list_downloads, download_action, update_filter_lists, new_tab, activate_tab, close_tab, reopen_closed, navigate, page_action, pin_tab, move_tab, toggle_bookmark, set_tab_zoom, toggle_fullscreen, exit_fullscreen, find_in_page, set_theme, set_preferences, set_panel_open, window_action, open_default_apps, export_preferences, import_preferences, pick_extension_folder, list_extensions, load_unpacked_extension, remove_extension, set_extension_enabled, switch_workspace, create_workspace, update_workspace, delete_workspace, move_tab_to_workspace, toggle_split, set_tab_muted, set_tab_volume, default_browser_status, make_default_browser])
+        .invoke_handler(tauri::generate_handler![snapshot, get_site_permissions, set_site_permission, list_downloads, download_action, update_filter_lists, new_tab, activate_tab, close_tab, reopen_closed, navigate, page_action, pin_tab, move_tab, toggle_bookmark, set_tab_zoom, toggle_fullscreen, exit_fullscreen, find_in_page, set_theme, set_preferences, set_panel_open, window_action, open_default_apps, export_preferences, import_preferences, pick_extension_folder, list_extensions, cache_size, clear_cache, load_unpacked_extension, remove_extension, set_extension_enabled, switch_workspace, create_workspace, update_workspace, delete_workspace, move_tab_to_workspace, toggle_split, set_tab_muted, set_tab_volume, default_browser_status, make_default_browser])
         .setup(|app| {
             let handle = app.handle().clone();
             let mut saved = data_path(&handle).ok().and_then(|p| fs::read(p).ok()).and_then(|b| serde_json::from_slice::<BrowserData>(&b).ok()).unwrap_or_default();

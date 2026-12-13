@@ -60,17 +60,21 @@ let downloads = 0;
 let downloadItems: DownloadItem[] = [];
 let installedExtensions: InstalledExtension[] | null = null;
 let installedExtensionsError = '';
+let cacheBytes: number | null = null;
+let cacheBusy = false;
+let cacheConfirm = false;
+let cacheResult = '';
 // Unset until the first render, so a reloaded chrome view always re-sends its panel state to Rust.
 let panelLayoutMode: Panel | 'unset' = 'unset';
 let panelLayoutTask: Promise<void> = Promise.resolve();
-const sections = ['General', 'Appearance', 'Tabs and layouts', 'Privacy and security', 'Search engines', 'Website permissions', 'Extensions', 'Productivity', 'Workspaces', 'Performance', 'Downloads', 'Keyboard shortcuts', 'JammyOS', 'Default browser', 'About'];
+const sections = ['General', 'Appearance', 'Tabs and layouts', 'Privacy and security', 'Search engines', 'Website permissions', 'Extensions', 'Productivity', 'Workspaces', 'Performance', 'Downloads', 'Storage', 'Keyboard shortcuts', 'JammyOS', 'Default browser', 'About'];
 const sectionTerms: Record<string, string> = {
   General: 'search preferences import export', Appearance: 'theme colour accent glass blur transparency density animation',
   'Tabs and layouts': 'tabs horizontal vertical sidebar address width compact frame floating url', 'Privacy and security': 'private https cookies blockers history tracking prevention',
   Extensions: 'load unpacked extension folder manifest permissions',
   'Search engines': 'duckduckgo brave startpage google', 'Website permissions': 'camera microphone location',
   Productivity: 'floating navigation palette reopen split view mute audio picture', Workspaces: 'tab collections spaces groups', Performance: 'animation glass memory webview sleep suspend background',
-  Downloads: 'files destination progress', 'Keyboard shortcuts': 'ctrl keys hotkeys', JammyOS: 'home desktop export',
+  Downloads: 'files destination progress', Storage: 'cache clear storage disk space cleanup delete temporary files size', 'Keyboard shortcuts': 'ctrl keys hotkeys', JammyOS: 'home desktop export',
   'Default browser': 'windows default apps http https html htm', About: 'version engine telemetry'
 };
 const paths: Record<string, string> = {
@@ -98,8 +102,21 @@ const paths: Record<string, string> = {
   layers: '<path d="m12 3.5 9 4.5-9 4.5L3 8z"/><path d="m3 12.5 9 4.5 9-4.5"/>',
   collapse: '<rect x="3" y="4" width="18" height="16" rx="2.5"/><path d="M9 4v16m5-10-2 2 2 2"/>',
   expand: '<rect x="3" y="4" width="18" height="16" rx="2.5"/><path d="M9 4v16m4-10 2 2-2 2"/>',
-  check: '<path d="m5 12.5 4.5 4.5L19 7.5"/>'
+  check: '<path d="m5 12.5 4.5 4.5L19 7.5"/>',
+  sliders: '<path d="M4 7h10m4 0h2M4 17h2m4 0h10"/><circle cx="16" cy="7" r="2"/><circle cx="8" cy="17" r="2"/>',
+  palette: '<path d="M12 3a9 9 0 1 0 0 18c1.4 0 2-1 1.5-2.2-.6-1.4.2-2.8 1.8-2.8H18a3 3 0 0 0 3-3C21 7 17 3 12 3z"/><circle cx="7.5" cy="11" r="1"/><circle cx="10.5" cy="7.5" r="1"/><circle cx="15" cy="8" r="1"/>',
+  key: '<circle cx="8" cy="15" r="4"/><path d="m11 12 9-9m-3 3 3 3m-6-1 2 2"/>',
+  puzzle: '<path d="M10 4a2 2 0 1 1 4 0v2h4v4h-2a2 2 0 1 0 0 4h2v4h-4v-2a2 2 0 1 0-4 0v2H6v-4h2a2 2 0 1 0 0-4H6V6h4z"/>',
+  zap: '<path d="M13 2 4 14h7l-1 8 9-12h-7z"/>',
+  gauge: '<path d="M4 17a8 8 0 1 1 16 0"/><path d="m12 17 4-6"/>',
+  database: '<ellipse cx="12" cy="6" rx="8" ry="3"/><path d="M4 6v6c0 1.7 3.6 3 8 3s8-1.3 8-3V6M4 12v6c0 1.7 3.6 3 8 3s8-1.3 8-3v-6"/>',
+  keyboard: '<rect x="2.5" y="6" width="19" height="12" rx="2.5"/><path d="M6 10h.01M10 10h.01M14 10h.01M18 10h.01M7 14h10"/>',
+  globe: '<circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3c3 3.3 3 14.7 0 18M12 3c-3 3.3-3 14.7 0 18"/>',
+  info: '<circle cx="12" cy="12" r="9"/><path d="M12 11v5M12 8h.01"/>',
+  trash: '<path d="M4 7h16M10 11v6M14 11v6M6 7l1 13h10l1-13M9 7V4h6v3"/>',
+  sparkle: '<path d="m12 3 1.8 5.2L19 10l-5.2 1.8L12 17l-1.8-5.2L5 10l5.2-1.8z"/><path d="m19 16 .7 1.8L21.5 18.5l-1.8.7L19 21l-.7-1.8-1.8-.7 1.8-.7z"/>'
 };
+const sectionIcons: Record<string, string> = { General: 'sliders', Appearance: 'palette', 'Tabs and layouts': 'sidebar', 'Privacy and security': 'shield', 'Search engines': 'search', 'Website permissions': 'key', Extensions: 'puzzle', Productivity: 'zap', Workspaces: 'layers', Performance: 'gauge', Downloads: 'downloads', Storage: 'database', 'Keyboard shortcuts': 'keyboard', JammyOS: 'home', 'Default browser': 'globe', About: 'info' };
 function icon(name: string, size = 16): string { return `<svg width="${size}" height="${size}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${paths[name]}</svg>`; }
 function esc(s: string): string { return s.replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]!); }
 function active(): Tab | undefined { return state.tabs.find(t => t.id === state.active); }
@@ -350,6 +367,10 @@ function toolbarEditor(p: Preferences): string {
   const labels: Record<string, string> = { back: 'Back', forward: 'Forward', reload: 'Reload / stop', star: 'Bookmark', downloads: 'Downloads', home: 'JammyOS home', menu: 'Browser menu' };
   return `<div class="toolbar-editor">${p.toolbarButtons.map((id, index) => `<div class="toolbar-editor-row"><span class="toolbar-editor-icon">${icon(id === 'reload' ? 'reload' : id, 15)}</span><strong>${labels[id]}</strong><label class="toolbar-visibility"><input type="checkbox" data-toolbar-visible="${id}" ${p.toolbarHidden.includes(id) ? '' : 'checked'}> Show</label><select data-toolbar-zone="${id}" aria-label="${labels[id]} position"><option value="start" ${p.toolbarZones[id] === 'start' ? 'selected' : ''}>Before address</option><option value="end" ${p.toolbarZones[id] !== 'start' ? 'selected' : ''}>After address</option></select><button data-toolbar-move="up" data-toolbar-id="${id}" aria-label="Move ${labels[id]} earlier" ${index === 0 ? 'disabled' : ''}>↑</button><button data-toolbar-move="down" data-toolbar-id="${id}" aria-label="Move ${labels[id]} later" ${index === p.toolbarButtons.length - 1 ? 'disabled' : ''}>↓</button></div>`).join('')}</div>`;
 }
+async function refreshCache(): Promise<void> {
+  try { cacheBytes = await invoke<number>('cache_size'); } catch { cacheBytes = null; }
+  if (panel === 'settings' && settingsSection === 'Storage') render();
+}
 async function refreshExtensions(): Promise<void> {
   installedExtensionsError = '';
   try { installedExtensions = await invoke<InstalledExtension[]>('list_extensions'); }
@@ -390,6 +411,10 @@ function settingsContent(): string {
     case 'Productivity': return '<h1>Productivity</h1><p class="section-intro">Fast access without permanent clutter.</p><div class="info-row"><strong>Floating navigation</strong><p>Press Ctrl K to search open tabs in every workspace, bookmarks, history and browser actions, or type a web address.</p></div><div class="info-row"><strong>Split view</strong><p>Press Ctrl Shift S to show the current tab beside the next one, or right-click any tab and choose Open beside current tab. Press it again to leave split view.</p></div><div class="info-row"><strong>Tab audio</strong><p>Tabs playing sound show a speaker. Click it, or press Ctrl Shift M, to mute that tab.</p></div><div class="info-row"><strong>Picture-in-picture</strong><p>Right-click a video and choose Picture in picture. This is WebView2\'s own video menu.</p></div><div class="info-row"><strong>Recently closed tabs</strong><p>Reopen a tab from the browser menu or with Ctrl Shift T.</p></div>';
     case 'Workspaces': return `<h1>Workspaces</h1><p class="section-intro">Separate sets of tabs for different parts of your day. Pinned tabs stay visible in every workspace. Deleting a workspace moves its tabs to the first remaining one, so no tab is closed.</p><div class="workspace-editor">${state.workspaces.map(w => `<div class="workspace-edit-row ${w.id === state.activeWorkspace ? 'current' : ''}"><input type="color" data-ws-color="${w.id}" value="${esc(w.color)}" aria-label="${esc(w.name)} colour"><input class="ws-name-input" data-ws-name="${w.id}" value="${esc(w.name)}" maxlength="32" aria-label="Workspace name"><small>${state.tabs.filter(t => t.workspace === w.id && !t.pinned).length} tabs</small>${w.id === state.activeWorkspace ? '<span class="pill">Current</span>' : `<button data-workspace="${w.id}">Switch</button>`}<button class="quiet-button" data-ws-delete="${w.id}" ${state.workspaces.length <= 1 ? 'disabled' : ''}>Delete</button></div>`).join('')}</div><div class="inline-actions css-actions"><button data-action="new-workspace">New workspace</button></div><p class="fine-print">Switch with Ctrl Alt Left or Right, the workspace dots at the bottom of the vertical sidebar, or the workspace button at the left of the title bar.</p>`;
     case 'Performance': return `<h1>Performance</h1><p class="section-intro">Keep visual effects and background tabs economical.</p>${settingSelect('suspendMinutes','Put background tabs to sleep',[['0','Never'],['5','After 5 minutes'],['15','After 15 minutes'],['30','After 30 minutes'],['60','After 1 hour'],['120','After 2 hours']],String(p.suspendMinutes),'Sleeping tabs free CPU and some memory, and wake when selected. Tabs playing audio never sleep.')}${settingSelect('glass','Glass intensity',[['off','Off'],['low','Subtle'],['medium','Balanced'],['high','Strong']],p.glass)}${settingCheck('animation','Interface animation',p.animation)}<div class="info-row"><strong>How sleeping works</strong><p>JBrowser asks WebView2 to suspend hidden tabs after the delay. It uses a single timer that wakes only when a tab is due, with no constant polling. ${state.tabs.filter(t => t.suspended).length} tabs are asleep now.</p></div>`;
+    case 'Storage': return `<h1>Storage</h1><p class="section-intro">Websites keep temporary files so pages load faster. Over time these can grow to many gigabytes.</p>
+      <div class="storage-card ${cacheBusy ? 'busy' : ''}"><div class="storage-ring" aria-hidden="true">${icon('database', 26)}</div><div class="storage-info"><strong>${cacheBytes === null ? 'Measuring…' : bytes(cacheBytes)}</strong><span>Cache on disk (normal, private and home profiles)</span>${cacheResult ? `<span class="storage-result">${icon('check', 13)}${esc(cacheResult)}</span>` : ''}</div></div>
+      <div class="setting-row"><span><strong>Clear cache</strong><small>Deletes cached images, scripts and shader files. Your logins, cookies, history, bookmarks and settings are not touched. Pages may load a little slower the first time afterwards.</small></span><span class="inline-actions">${cacheConfirm ? `<button data-action="clear-cache-cancel" ${cacheBusy ? 'disabled' : ''}>Cancel</button><button class="danger-button" data-action="clear-cache" ${cacheBusy ? 'disabled' : ''}>${cacheBusy ? 'Clearing…' : `Yes, clear ${cacheBytes === null ? 'cache' : bytes(cacheBytes)}`}</button>` : `<button data-action="refresh-cache" ${cacheBusy ? 'disabled' : ''}>Recalculate</button><button class="danger-button" data-action="clear-cache-ask" ${cacheBusy ? 'disabled' : ''}>${icon('trash', 14)}Clear cache</button>`}</span></div>
+      <p class="fine-print">Tip: close extra tabs first for the best result. Files in use by open pages may be rebuilt immediately.</p>`;
     case 'Downloads': return '<h1>Downloads</h1><p class="section-intro">Current and completed downloads are available from the toolbar or Ctrl J.</p><div class="info-row"><strong>Destination</strong><p>WebView2 chooses the default Windows download location. JBrowser can open completed files and their containing folder.</p></div><div class="info-row"><strong>History</strong><p>The download list stays in memory for this session and is not included in settings export.</p></div>';
     case 'Keyboard shortcuts': return `<h1>Keyboard shortcuts</h1><p class="section-intro">Select a command, then press its new combination. Conflicts are rejected. Escape always closes overlays or fullscreen.</p>${shortcutLabels.map(([action, title]) => `<div class="shortcut-row"><span>${title}</span><button data-shortcut="${action}" aria-label="Change shortcut for ${title}">${capturingShortcut === action ? 'Press shortcut…' : prettyShortcut(p.shortcuts[action])}</button></div>`).join('')}<button class="shortcut-reset" data-action="reset-shortcuts">Restore defaults</button>`;
     case 'JammyOS': return '<h1>JammyOS</h1><p class="section-intro">Your original desktop home screen.</p><div class="info-row"><strong>Home and new tabs</strong><p>JammyOS source and assets are bundled unchanged. Its links open real JBrowser tabs.</p></div><div class="info-row"><strong>Configuration</strong><p>JammyOS has its own export inside its Settings panel. Browser export does not include JammyOS local storage.</p></div>';
@@ -404,7 +429,7 @@ function settingsContent(): string {
 function settingsMarkup(): string {
   const q = settingsQuery.trim().toLowerCase();
   const matches = sections.filter(s => !q || `${s} ${sectionTerms[s]}`.toLowerCase().includes(q));
-  return `<div class="settings-page" role="main"><header class="settings-top"><div class="settings-brand"><img src="/icon128.png" alt=""> JBrowser <span>Settings</span></div><button class="icon-button" data-action="dismiss" aria-label="Close settings">${icon('close')}</button></header><div class="settings-layout"><nav class="settings-sidebar" aria-label="Settings sections"><div class="settings-search">${icon('search', 15)}<input id="settings-search" aria-label="Search settings" placeholder="Search settings" value="${esc(settingsQuery)}"></div><div class="settings-links">${matches.map(s => `<button data-section="${s}" class="${settingsSection === s ? 'selected' : ''}">${s}</button>`).join('') || '<p class="empty">No matching sections</p>'}</div></nav><main class="settings-main" id="settings-content">${settingsContent()}</main></div></div>`;
+  return `<div class="settings-page" role="main"><header class="settings-top"><div class="settings-brand"><img src="/icon128.png" alt=""> JBrowser <span>Settings</span></div><button class="icon-button" data-action="dismiss" aria-label="Close settings">${icon('close')}</button></header><div class="settings-layout"><nav class="settings-sidebar" aria-label="Settings sections"><div class="settings-search">${icon('search', 15)}<input id="settings-search" aria-label="Search settings" placeholder="Search settings" value="${esc(settingsQuery)}"></div><div class="settings-links">${matches.map(s => `<button data-section="${s}" class="${settingsSection === s ? 'selected' : ''}">${icon(sectionIcons[s] || 'sliders', 15)}<span>${s}</span></button>`).join('') || '<p class="empty">No matching sections</p>'}</div></nav><main class="settings-main" id="settings-content">${settingsContent()}</main></div></div>`;
 }
 async function updatePreference<K extends keyof Preferences>(key: K, value: Preferences[K]): Promise<void> {
   const preferences = { ...state.preferences, [key]: value };
@@ -423,6 +448,7 @@ async function cycleWorkspace(step: number): Promise<void> {
 async function openSection(section: string): Promise<void> {
   settingsSection = section; render();
   if (section === 'Extensions') { installedExtensions = null; render(); await refreshExtensions(); }
+  if (section === 'Storage') { cacheConfirm = false; cacheResult = ''; render(); await refreshCache(); }
   if (section === 'Default browser') { defaultStatus = await invoke<DefaultStatus>('default_browser_status').catch(() => null); render(); }
 }
 async function openAddress(address: string): Promise<void> {
@@ -454,6 +480,21 @@ async function handle(name: string, el?: HTMLElement): Promise<void> {
   else if (name === 'reset-shortcuts') { capturingShortcut = null; await updatePreference('shortcuts', { ...defaults.shortcuts }); }
   else if (name === 'menu-settings') { panel = 'settings'; settingsSection = 'General'; settingsQuery = ''; render(); }
   else if (name === 'menu-extensions') { panel = 'settings'; settingsSection = 'Extensions'; settingsQuery = ''; installedExtensions = null; render(); await refreshExtensions(); }
+  else if (name === 'refresh-cache') { cacheResult = ''; await refreshCache(); }
+  else if (name === 'clear-cache-ask') { cacheConfirm = true; render(); }
+  else if (name === 'clear-cache-cancel') { cacheConfirm = false; render(); }
+  else if (name === 'clear-cache') {
+    if (cacheBusy) return;
+    cacheBusy = true; render();
+    try {
+      const report = await invoke<{ before: number; after: number; profiles: number }>('clear_cache');
+      const freed = Math.max(0, report.before - report.after);
+      cacheBytes = report.after;
+      cacheResult = `Freed ${bytes(freed)}`;
+      announce(cacheResult);
+    } catch (error) { cacheResult = ''; announce(`Could not clear cache: ${error}`); }
+    cacheBusy = false; cacheConfirm = false; render();
+  }
   else if (name === 'refresh-extensions') { installedExtensions = null; render(); await refreshExtensions(); }
   else if (name === 'zoom-out' || name === 'zoom-in' || name === 'zoom-reset') { if (tab) await call('set_tab_zoom', { id: tab.id, delta: name === 'zoom-out' ? -0.1 : name === 'zoom-in' ? 0.1 : 0 }); }
   else if (name === 'fullscreen') { panel = 'none'; render(); await panelLayoutTask; await call('toggle_fullscreen'); }
