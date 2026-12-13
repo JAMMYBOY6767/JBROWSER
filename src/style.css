@@ -473,3 +473,90 @@ input.switch:disabled { opacity: .55; }
   .settings-sidebar { width: 176px; min-width: 176px; }
   .settings-main { padding: 22px 22px 48px; }
 }
+
+/* ---------- UX polish (0.4.1) ----------
+   Purely visual: tactile press feedback, calmer focus rings, thin scrollbars and
+   clearer hover/selected states. No layout metrics change, so WebView placement is unaffected. */
+::selection { background: rgb(from var(--accent) r g b / .28); }
+* { scrollbar-width: thin; scrollbar-color: var(--line-strong) transparent; }
+::-webkit-scrollbar { width: 10px; height: 10px; }
+::-webkit-scrollbar-thumb { background: var(--line-strong); border-radius: 8px; border: 3px solid transparent; background-clip: padding-box; }
+::-webkit-scrollbar-thumb:hover { background: var(--faint); background-clip: padding-box; border: 3px solid transparent; }
+::-webkit-scrollbar-track { background: transparent; }
+:focus:not(:focus-visible) { outline: none; }
+:focus-visible { outline-width: 2px; outline-offset: 2px; border-radius: 6px; }
+.address-wrap input:focus-visible, .palette-search input:focus-visible, .settings-search input:focus-visible { outline: none; }
+
+/* Tactile press feedback */
+.icon-button, .window-controls button, .tab-close, .tab-audio, .sidebar-new, .workspace-dot, .identity {
+  transition: background var(--motion-duration) var(--ease), color var(--motion-duration) ease, transform 90ms var(--ease);
+}
+.icon-button:not(:disabled):active, .tab-close:active, .tab-audio:active, .workspace-dot:active { transform: scale(.92); }
+.sidebar-new:active, .identity:active { transform: scale(.98); }
+.workspace-create button, .setting-row button, .inline-actions button, .workspace-edit-row button,
+.download-actions button, .download-settings-link, .preset-actions button, .toolbar-editor-row button,
+.shortcut-row button, .shortcut-reset, .menu-zoom button {
+  transition: background var(--motion-duration) ease, filter var(--motion-duration) ease, transform 90ms var(--ease);
+}
+.workspace-create button:active, .setting-row button:active, .inline-actions button:active, .workspace-edit-row button:not(:disabled):active,
+.download-actions button:active, .download-settings-link:active, .preset-actions button:active, .shortcut-row button:active,
+.shortcut-reset:active, .menu-zoom button:active { transform: scale(.97); }
+
+/* Tabs: accent underline on the active tab, smoother hover */
+.tab { transition: background var(--motion-duration) var(--ease), color var(--motion-duration) ease, box-shadow var(--motion-duration) ease, transform 90ms var(--ease); }
+.tab:active { transform: scale(.985); }
+.tab.active::after { content: ''; position: absolute; left: 24%; right: 24%; bottom: 2px; height: 2px; border-radius: 2px; background: var(--ws, var(--accent)); opacity: .85; pointer-events: none; }
+.tab.pinned.active::after { left: 30%; right: 30%; }
+.vertical-tabs .tab.active::after { left: 0; right: auto; top: 28%; bottom: 28%; width: 3px; height: auto; border-radius: 0 3px 3px 0; }
+.tab-close:hover { background: rgb(196 43 28 / .14); color: #c42b1c; }
+.tab-title { transition: color var(--motion-duration) ease; }
+
+/* Address field: clearer hover and a softer focus glow */
+.address-wrap { box-shadow: inset 0 1px rgb(255 255 255 / calc(var(--reflection-address) * .4)), 0 0 0 1px transparent; }
+.address-wrap:hover:not(:focus-within) { box-shadow: inset 0 1px rgb(255 255 255 / calc(var(--reflection-address) * .4)), 0 0 0 1px var(--line); }
+.address-wrap:focus-within { box-shadow: 0 0 0 1.5px rgb(from var(--accent) r g b / .6), 0 0 0 5px rgb(from var(--accent) r g b / .13), 0 4px 14px rgb(16 24 40 / .08); }
+.address-wrap input::selection { background: rgb(from var(--accent) r g b / .3); }
+
+/* Menus and results: roomier targets, consistent rounded hover, visible keyboard focus */
+.menu-popover > button, .result, .settings-links button { transition: background 90ms ease, color 90ms ease; }
+.menu-popover > button:not(:disabled):active, .result:active { background: var(--press); }
+.menu-popover > button:focus-visible, .result:focus-visible, .settings-links button:focus-visible { outline-offset: -2px; background: var(--hover); }
+.menu-popover > button kbd { opacity: .8; }
+.result:hover strong { color: var(--text); }
+.palette { box-shadow: var(--shadow-pop), 0 24px 64px rgb(16 24 40 / .18), inset 0 1px rgb(255 255 255 / var(--reflection-popover)); }
+.palette-search svg { color: var(--accent); }
+.scrim { background: rgb(from var(--surface) r g b / .45); }
+
+/* Downloads and library */
+.download-item { transition: background var(--motion-duration) ease; }
+.download-item:hover { background: var(--hover); }
+.download-info progress { appearance: none; -webkit-appearance: none; border: 0; border-radius: 3px; overflow: hidden; background: var(--line-strong); }
+.download-info progress::-webkit-progress-bar { background: var(--line-strong); }
+.download-info progress::-webkit-progress-value { background: var(--accent); border-radius: 3px; transition: width .3s var(--ease); }
+
+/* Switches: pressed state stretches the knob, like Safari */
+input.switch:active::before, .setting-row input[type="checkbox"]:active::before, .site-blocking input[type="checkbox"]:active::before { width: 20px; }
+input.switch:checked:active::before, .setting-row input[type="checkbox"]:checked:active::before, .site-blocking input[type="checkbox"]:checked:active::before { transform: translateX(10px); }
+input.switch::before, .setting-row input[type="checkbox"]::before, .site-blocking input[type="checkbox"]::before { transition: transform var(--motion-duration) var(--ease), width 90ms var(--ease); }
+
+/* Settings: hover rows, calmer sidebar selection, readable controls */
+.setting-row, .shortcut-row, .workspace-edit-row, .extension-item { transition: background var(--motion-duration) ease; }
+.setting-row:hover, .shortcut-row:hover, .extension-item:hover { background: linear-gradient(90deg, transparent, var(--hover) 12%, var(--hover) 88%, transparent); }
+.settings-links button.selected { box-shadow: 0 1px 3px rgb(from var(--accent) r g b / .35); }
+.settings-links button:not(.selected):hover { background: var(--hover); }
+.settings-main > h1 { margin-bottom: 2px; }
+.settings-group-title { text-transform: uppercase; font-size: 10.5px; letter-spacing: .06em; }
+select { appearance: none; -webkit-appearance: none; padding-right: 26px; cursor: default;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='10' height='6' fill='none' stroke='%239a9da6' stroke-width='1.6' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M1 1l4 4 4-4'/%3E%3C/svg%3E");
+  background-repeat: no-repeat; background-position: right 9px center; }
+select:focus-visible, input[type="color"]:focus-visible, input[type="range"]:focus-visible { outline-offset: 2px; }
+input[type="range"] { cursor: default; }
+.setting-row input[type="range"], .menu-volume input[type="range"] { height: 18px; }
+.status-card { transition: box-shadow var(--motion-duration) ease; }
+.pill { letter-spacing: .01em; }
+
+/* Toasts: pill with soft backdrop */
+.notice { backdrop-filter: blur(12px); box-shadow: 0 8px 24px rgb(16 24 40 / .26), 0 0 0 .5px rgb(255 255 255 / .12) inset; }
+
+/* Window controls hit area stays, hover gets a subtle fade */
+.window-controls .window-close:active { background: #a52317; color: #fff; }
